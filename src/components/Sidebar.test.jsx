@@ -671,6 +671,14 @@ describe("Sidebar as a mobile drawer (#188, #193)", () => {
     const viewport = document.querySelector("aside [data-slot='scroll-area-viewport']");
     expect(viewport.className).toContain("max-xl:overscroll-contain");
   });
+
+  it("clips the desktop sticky aside so its content can't extend the page (#202)", () => {
+    at(1400);
+    render(<Harness />);
+    const aside = document.querySelector("aside");
+    expect(aside.className).toContain("xl:sticky");
+    expect(aside.className).toContain("xl:overflow-clip");
+  });
 });
 
 describe("Sidebar filter section semantics (#188)", () => {
