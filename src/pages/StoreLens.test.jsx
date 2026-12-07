@@ -2372,3 +2372,99 @@ describe("bad feed data and unexpected errors (#185)", () => {
     expect(options.map((o) => o.textContent.replace(/\s*\(\d+\)$/, ""))).not.toContain("Nameless");
   });
 });
+
+describe("page gaps (#193)", () => {
+  const filtersButton = () => screen.getByRole("button", { name: /^filters/i });
+  const shop = () => ({
+    collections: {
+      all: [
+        product({ title: "Alpha Tee", handle: "alpha-tee", vendor: "Acme", tags: ["summer"], variants: [variant({ price: "10.00" })] }),
+        product({ title: "Bravo Mug", handle: "bravo-mug", vendor: "Beta Co", tags: ["kitchen"], variants: [variant({ price: "20.00" })] }),
+        product({ title: "Charlie Cap", handle: "charlie-cap", vendor: "Acme", tags: ["summer"], variants: [variant({ price: "30.00" })] }),
+      ],
+    },
+  });
+
+  it("counts active filter groups, not values, on the Filters button", async () => {
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: shop() }));
+    openAt(`/${A}/collections/all`);
+    await heading(3, 3);
+    expect(filtersButton().textContent).toBe("Filters");
+
+    cleanup();
+    openAt(`/${A}/collections/all?vendor=Acme&vendor=Beta%20Co`);
+    await heading(3, 3);
+    expect(filtersButton().textContent).toBe("Filters (1)");
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("checkbox", { name: "summer" }));
+    await heading(2, 3);
+    expect(filtersButton().textContent).toBe("Filters (2)");
+  });
+
+  describe("Recent Stores", () => {
+    const saved = () => JSON.parse(window.localStorage.getItem("storelens-url-history"));
+    const stores = [1, 2, 3, 4, 5].map((n) => `https://old-${n}.example.com`);
+
+    it("keeps the five most recent, newest first", async () => {
+      window.localStorage.setItem("storelens-url-history", JSON.stringify(stores));
+      vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: storeA() }));
+      openAt(`/${A}/collections/all`);
+      await heading(3, 3);
+      await waitFor(() => expect(saved()[0]).toBe(`https://${A}`));
+      expect(saved()).toEqual([`https://${A}`, ...stores.slice(0, 4)]);
+
+      await userEvent.setup().click(screen.getByTitle("Recent Stores"));
+      expect((await screen.findAllByRole("menuitem")).map((el) => el.textContent)).toEqual([
+        A,
+        ...stores.slice(0, 4).map((s) => s.replace("https://", "")),
+      ]);
+    });
+
+    it("carries the list over from the key used before the rename, and removes the old key", async () => {
+      window.localStorage.setItem("shopify-url-history", JSON.stringify([`https://${B}`]));
+      vi.stubGlobal("fetch", fakeShopifyFetch({}));
+      openAt("/");
+      expect(saved()).toEqual([`https://${B}`]);
+      expect(window.localStorage.getItem("shopify-url-history")).toBeNull();
+
+      await userEvent.setup().click(screen.getByTitle("Recent Stores"));
+      expect((await screen.findAllByRole("menuitem")).map((el) => el.textContent)).toEqual([B]);
+    });
+
+    it("prefers the current key over the old one, and still removes the old one", () => {
+      window.localStorage.setItem("storelens-url-history", JSON.stringify([`https://${A}`]));
+      window.localStorage.setItem("shopify-url-history", JSON.stringify([`https://${B}`]));
+      vi.stubGlobal("fetch", fakeShopifyFetch({}));
+      openAt("/");
+      expect(saved()).toEqual([`https://${A}`]);
+      expect(window.localStorage.getItem("shopify-url-history")).toBeNull();
+    });
+  });
+
+  it("hides the link warning when it is dismissed", async () => {
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: shop() }));
+    openAt(`/${A}/collections/all?vendor=Nope`);
+    await heading(3, 3);
+    const warning = screen.getByText(/were ignored \(Vendor: Nope\)/);
+    await userEvent.setup().click(within(warning.closest('[role="alert"]')).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/were ignored/)).toBeNull();
+    expect(titleShown("Alpha Tee")).not.toBeNull();
+  });
+
+  it("treats a deep link with broken percent-encoding as an invalid store, not a crash", async () => {
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: shop() }));
+    openAt("/%E0");
+    expect(await screen.findByText("Please enter a valid store or collection URL")).not.toBeNull();
+    expect(input()).not.toBeNull();
+  });
+
+  it("switches to the plain origin when a locale-looking first segment is a page, and loads from there", async () => {
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: shop() }));
+    openAt(`/${A}/uk`);
+    await heading(3, 3);
+    expect(here()).toBe(`/${A}/collections/all`);
+    expect(input().value).toBe(A);
+    expect(fetch.calls.some((url) => url.pathname === "/uk/collections.json")).toBe(true);
+  });
+});

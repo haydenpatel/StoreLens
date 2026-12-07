@@ -893,6 +893,12 @@ describe("filtering per variant (#92)", () => {
     expect(result[0].matchingVariants.map((x) => x.title)).toEqual(["S / Blue"]);
   });
 
+  it("reads a name used by two options from the first one, not the last", () => {
+    const tee = make("Tee", [v(["S", "X"], 10), v(["M", "S"], 20)], ["Size", "Size"]);
+    const [result] = filter([tee], { selectedOptions: { Size: ["S"] } });
+    expect(prices(result)).toEqual([10]);
+  });
+
   it("ORs the values of one option", () => {
     const tee = make("Tee", [v(["S", "Red"], 10), v(["M", "Red"], 20), v(["L", "Red"], 30)]);
     const [result] = filter([tee], { selectedOptions: { Size: ["S", "L"] } });
