@@ -174,7 +174,9 @@ export default function Sidebar({
           // still read as hidden when the focus effect runs, and focus() on
           // the Close button would fail.
           isOpen ? "translate-x-0 transition-transform" : "-translate-x-full transition-[transform,visibility] max-xl:invisible",
-          "xl:sticky xl:top-[73px] xl:left-auto xl:z-auto xl:h-[calc(100vh-73px)] xl:max-w-none xl:translate-x-0 xl:shadow-none xl:bg-transparent"
+          // Desktop Safari lets the sticky aside's tall content add to the page's
+          // scroll height; clipping keeps it inside the aside.
+          "xl:sticky xl:overflow-clip xl:top-[73px] xl:left-auto xl:z-auto xl:h-[calc(100vh-73px)] xl:max-w-none xl:translate-x-0 xl:shadow-none xl:bg-transparent"
         )}
         inert={isDesktop ? undefined : !isOpen}
       >
