@@ -17,10 +17,6 @@ const DEFAULT_COLLECTION = "all";
 // and four is about four times faster than one by one.
 const CONCURRENCY = 4;
 
-// Products per page. A page with fewer is the last, which saves asking for an
-// empty one after it.
-const PAGE_SIZE = 20;
-
 // A cap of our own (the platform has none), well past any shop seen in testing
 // (300 products is 15 pages), so a runaway listing can't fetch forever.
 export const MAX_PRODUCT_PAGES = 100;
@@ -214,10 +210,9 @@ async function fetchCollection(collectionUrl, { signal, onProgress, maxPages = M
       throw err instanceof SyntaxError ? new StoreError("unsupported-platform", { cause: err }) : await diagnose({ cause: err });
     }
     if (!Array.isArray(data?.products)) throw new StoreError("unsupported-platform");
-    return {
-      items: data.products.filter(isObject).map((raw) => normalizeFourthwallProduct(raw, origin)),
-      done: data.products.length < PAGE_SIZE,
-    };
+    // Never "done" from a page's size: the end is an empty page, whatever the
+    // page size turns out to be.
+    return { items: data.products.filter(isObject).map((raw) => normalizeFourthwallProduct(raw, origin)), done: false };
   };
 
   const { items, pageError, truncated } = await fetchPages({

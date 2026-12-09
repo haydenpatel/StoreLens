@@ -360,12 +360,6 @@ describe("fetchCollection", () => {
     expect(result).toMatchObject({ pageError: null, truncated: false });
   });
 
-  it("stops at a short page without asking for an empty one", async () => {
-    const fetchMock = stubShop(many(PAGE_SIZE + 5));
-    await fourthwallAdapter.fetchCollection(COLLECTION);
-    expect(pathsRequested(fetchMock).filter((p) => /\/\d+\.json$/.test(p))).toEqual(["/collections/all/1.json", "/collections/all/2.json", "/collections/all/3.json", "/collections/all/4.json"]);
-  });
-
   it("has no product link, not /products/, for a product without a handle", () => {
     expect(normalizeFourthwallProduct(product({ handle: undefined, url: undefined }), ORIGIN).url).toBeNull();
   });
