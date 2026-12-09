@@ -14,6 +14,7 @@ import {
   savePlatformCache,
   parseUserInputToURL,
   saveCollectionsCache,
+  MAX_CACHED_TITLE_LENGTH,
 } from "./store";
 
 import { memoryStorage } from "./__fixtures__/test-helpers";
@@ -116,6 +117,18 @@ describe("collections cache", () => {
       collections: [{ handle: "all", title: "All", products_count: 3 }],
       allProductsHandle: "all",
     });
+  });
+
+  it("cuts a long title when caching it", () => {
+    saveCollectionsCache("shopify", ORIGIN, [{ handle: "a", title: "T".repeat(MAX_CACHED_TITLE_LENGTH + 50), products_count: 1 }], null);
+    expect(loadCollectionsCache("shopify", ORIGIN).collections[0].title).toBe("T".repeat(MAX_CACHED_TITLE_LENGTH));
+  });
+
+  it("does not cache a list above the size limit", () => {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ handle: `c${i}`, title: "T".repeat(MAX_CACHED_TITLE_LENGTH), products_count: 1 }));
+    saveCollectionsCache("shopify", ORIGIN, many, null);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    expect(loadCollectionsCache("shopify", ORIGIN)).toBeNull();
   });
 
   it("defaults allProductsHandle to null", () => {

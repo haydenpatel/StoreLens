@@ -11,6 +11,9 @@ import {
   restoreListSelections,
   restoreOptionSelections,
   restorePriceRange,
+  summarizeIgnored,
+  MAX_IGNORED_SHOWN,
+  MAX_IGNORED_LENGTH,
 } from "./filters";
 import { normalizeShopifyProduct } from "./platforms/shopify";
 import { normalizeFourthwallProduct } from "./platforms/fourthwall";
@@ -1173,5 +1176,20 @@ describe("option names that name something on Object.prototype (#185, #193)", ()
     expect(filterAndSortProducts(products, state, {})).toHaveLength(1);
     expect(countActiveFilters(state, filterData) - countActiveFilters({ ...state, selectedOptions: {} }, filterData)).toBe(1);
     expect(buildFilterSearch(state, filterData)).toContain("options=");
+  });
+});
+
+describe("summarizeIgnored", () => {
+  it("lists a few short values as they are", () => {
+    expect(summarizeIgnored(["Size: Gigantic", "Material"])).toBe("Size: Gigantic, Material");
+  });
+
+  it("cuts long values and counts the values beyond the limit", () => {
+    const long = "x".repeat(MAX_IGNORED_LENGTH * 3);
+    const many = Array.from({ length: MAX_IGNORED_SHOWN + 3 }, (_, i) => `v${i}`);
+    const text = summarizeIgnored([long, ...many]);
+    expect(text.startsWith(`${"x".repeat(MAX_IGNORED_LENGTH - 1)}\u2026, v0`)).toBe(true);
+    expect(text.endsWith(" and 4 more")).toBe(true);
+    expect(text.split(", ")).toHaveLength(MAX_IGNORED_SHOWN);
   });
 });
