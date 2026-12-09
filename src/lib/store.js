@@ -184,8 +184,13 @@ export function saveCollectionsCache(platformId, origin, collections, allProduct
       allProductsHandle: allProductsHandle ?? null,
     };
     const json = JSON.stringify(payload);
-    if (json.length > MAX_CACHED_BYTES) return;
-    saveCacheEntry("collections", cacheKey(platformId, origin), json);
+    const key = cacheKey(platformId, origin);
+    if (json.length > MAX_CACHED_BYTES) {
+      // Not cached, and an older smaller entry must not be served instead.
+      localStorage.removeItem(key);
+      return;
+    }
+    saveCacheEntry("collections", key, json);
   } catch {
     /* noop */
   }

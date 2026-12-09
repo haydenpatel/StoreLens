@@ -131,6 +131,14 @@ describe("collections cache", () => {
     expect(loadCollectionsCache("shopify", ORIGIN)).toBeNull();
   });
 
+  it("drops an older cached entry when the new list is too big to cache", () => {
+    saveCollectionsCache("shopify", ORIGIN, [{ handle: "a", title: "A", products_count: 1 }], null);
+    expect(localStorage.getItem(cacheKey)).not.toBeNull();
+    const many = Array.from({ length: 5000 }, (_, i) => ({ handle: `c${i}`, title: "T".repeat(MAX_CACHED_TITLE_LENGTH), products_count: 1 }));
+    saveCollectionsCache("shopify", ORIGIN, many, null);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+  });
+
   it("defaults allProductsHandle to null", () => {
     saveCollectionsCache("shopify", ORIGIN, [], undefined);
     expect(loadCollectionsCache("shopify", ORIGIN)).toEqual({ collections: [], allProductsHandle: null });

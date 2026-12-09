@@ -1180,6 +1180,13 @@ describe("option names that name something on Object.prototype (#185, #193)", ()
 });
 
 describe("summarizeIgnored", () => {
+  it("cuts by code point, never leaving half a surrogate pair", () => {
+    const emoji = "\u{1F600}".repeat(MAX_IGNORED_LENGTH + 5);
+    const text = summarizeIgnored([emoji]);
+    expect(text).toBe(`${"\u{1F600}".repeat(MAX_IGNORED_LENGTH - 1)}\u2026`);
+    expect(text.isWellFormed()).toBe(true);
+  });
+
   it("lists a few short values as they are", () => {
     expect(summarizeIgnored(["Size: Gigantic", "Material"])).toBe("Size: Gigantic, Material");
   });

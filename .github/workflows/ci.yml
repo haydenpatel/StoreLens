@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same PR cancels the older run; runs on main always finish.
+# A newer push to the same PR cancels the older run. Each push to main has its
+# own group (its SHA), so a rapid second merge neither cancels nor replaces a
+# pending run on main.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

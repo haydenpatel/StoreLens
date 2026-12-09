@@ -632,13 +632,14 @@ export function buildFilterSearch(state, filterData, capabilities = {}) {
 
 // The ignored link values as shown in the warning banner. A link can carry any
 // text, so the banner names at most MAX_IGNORED_SHOWN of them, each cut to
-// MAX_IGNORED_LENGTH characters, and counts the rest.
+// MAX_IGNORED_LENGTH characters (code points), and counts the rest.
 export const MAX_IGNORED_SHOWN = 5;
 export const MAX_IGNORED_LENGTH = 40;
 export function summarizeIgnored(ignored) {
   const shown = ignored.slice(0, MAX_IGNORED_SHOWN).map(value => {
-    const text = String(value);
-    return text.length > MAX_IGNORED_LENGTH ? `${text.slice(0, MAX_IGNORED_LENGTH - 1)}\u2026` : text;
+    // By code point, so a cut never leaves half a surrogate pair before the ellipsis.
+    const chars = Array.from(String(value));
+    return chars.length > MAX_IGNORED_LENGTH ? `${chars.slice(0, MAX_IGNORED_LENGTH - 1).join("")}\u2026` : chars.join("");
   });
   const more = ignored.length - shown.length;
   return more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");
