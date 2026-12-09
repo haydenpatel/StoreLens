@@ -161,6 +161,36 @@ describe("Sidebar tags", () => {
   });
 });
 
+describe("Sidebar long lists (#190)", () => {
+  const manyTags = (count, selectedTags = []) =>
+    renderSidebar({ filterData: { ...computeFilterData([product(10), product(20)]), tags: names("tag", count) }, selectedTags });
+
+  it("shows an expanded list 100 values at a time", async () => {
+    manyTags(250);
+    await userEvent.click(screen.getByRole("button", { name: "Show 245 more in Tags" }));
+    expect(checkbox("tag100")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /tag101/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show 100 more values in Tags" }));
+    expect(checkbox("tag200")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /tag201/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show 50 more values in Tags" }));
+    expect(checkbox("tag250")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /more values in Tags/ })).toBeNull();
+  });
+
+  it("keeps a selected value beyond the cap visible and starts over after Show less", async () => {
+    manyTags(250, ["tag240"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show 244 more in Tags" }));
+    expect(checkbox("tag240").getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("checkbox", { name: /tag150/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show 100 more values in Tags" }));
+    expect(checkbox("tag150")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Show less in Tags" }));
+    await userEvent.click(screen.getByRole("button", { name: /Show \d+ more in Tags/ }));
+    expect(screen.queryByRole("checkbox", { name: /tag150/ })).toBeNull();
+  });
+});
+
 describe("Sidebar price range", () => {
   it("renders a slider with two thumbs when prices differ", () => {
     renderSidebar();

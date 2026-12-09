@@ -40,15 +40,15 @@ vi.mock("../components/ProductGrid", async (importOriginal) => {
   };
 });
 
-// Wraps prepareProducts so a test can make it throw once products have arrived.
+// Wraps prepareProductsInSlices so a test can make it throw once products have arrived.
 const prepare = vi.hoisted(() => ({ fail: null }));
 vi.mock("@/lib/filters", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    prepareProducts: (products) => {
+    prepareProductsInSlices: (products, options) => {
       if (prepare.fail) throw prepare.fail;
-      return actual.prepareProducts(products);
+      return actual.prepareProductsInSlices(products, options);
     },
   };
 });

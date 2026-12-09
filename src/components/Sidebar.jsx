@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +14,15 @@ import { normalizeOptionName, normalizeOptionValue } from "@/lib/filters";
 import { DESKTOP_QUERY } from "@/lib/breakpoints";
 
 
-export default function Sidebar({
+// Stand-ins that keep a section's props identical from render to render.
+const NO_SELECTION = [];
+const NO_COUNTS = new Map();
+
+// An expanded list shows this many values, and this many more per click: a
+// store can have thousands of tags, and a checkbox row each is slow to render.
+const LIST_CHUNK = 100;
+
+function Sidebar({
   filterData,
   capabilities = {},
   labels = {},
@@ -40,29 +48,23 @@ export default function Sidebar({
   isOpen = false,
   onClose = () => {},
 }) {
-  const toggleSelection = (array, setter, value) => {
-    if (array.includes(value)) {
-      setter(array.filter(v => v !== value));
-    } else {
-      setter([...array, value]);
-    }
-  };
+  // The sections are memoized, so the handlers they get must keep the same
+  // identity between renders; they read the current selections from here.
+  const latest = useRef({});
+  useEffect(() => {
+    latest.current = { selectedVendors, selectedTypes, selectedTags, selectedOptions };
+  });
 
-  const toggleOption = (optionKey, value) => {
+  const toggled = (array, value) => (array.includes(value) ? array.filter(v => v !== value) : [...array, value]);
+  const toggleVendor = useCallback((value) => setSelectedVendors(toggled(latest.current.selectedVendors, value)), [setSelectedVendors]);
+  const toggleType = useCallback((value) => setSelectedTypes(toggled(latest.current.selectedTypes, value)), [setSelectedTypes]);
+  const toggleTag = useCallback((value) => setSelectedTags(toggled(latest.current.selectedTags, value)), [setSelectedTags]);
+  const toggleOption = useCallback((value, optionKey) => {
+    const { selectedOptions: options } = latest.current;
     // Own keys only: an option named "constructor" must not read Object.prototype's.
-    const current = Object.hasOwn(selectedOptions, optionKey) ? selectedOptions[optionKey] : [];
-    if (current.includes(value)) {
-      setSelectedOptions({
-        ...selectedOptions,
-        [optionKey]: current.filter(v => v !== value)
-      });
-    } else {
-      setSelectedOptions({
-        ...selectedOptions,
-        [optionKey]: [...current, value]
-      });
-    }
-  };
+    const current = Object.hasOwn(options, optionKey) ? options[optionKey] : [];
+    setSelectedOptions({ ...options, [optionKey]: toggled(current, value) });
+  }, [setSelectedOptions]);
 
   const hasActiveFilters = activeFilterCount > 0;
 
@@ -184,7 +186,6 @@ export default function Sidebar({
         <div className="p-6 space-y-6">
           {/* Search */}
           <div className="space-y-2">
-            {/* <h2 className="font-semibold text-sidebar-primary">Search</h2> */}
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sidebar-accent-foreground" />
               <Input
@@ -302,7 +303,7 @@ export default function Sidebar({
               title={labels.vendors || "Vendor"}
               items={filterData.vendors}
               selected={selectedVendors}
-              onToggle={(v) => toggleSelection(selectedVendors, setSelectedVendors, v)}
+              onToggle={toggleVendor}
             />
           )}
 
@@ -312,7 +313,7 @@ export default function Sidebar({
               title={labels.categories || "Category"}
               items={filterData.types}
               selected={selectedTypes}
-              onToggle={(v) => toggleSelection(selectedTypes, setSelectedTypes, v)}
+              onToggle={toggleType}
             />
           )}
 
@@ -320,11 +321,12 @@ export default function Sidebar({
           {capabilities.variantOptions !== false && filterData.options.map(option => (
             <FilterSection
               key={option.key}
+              sectionKey={option.key}
               title={option.name}
               items={option.values}
-              selected={Object.hasOwn(selectedOptions, option.key) ? selectedOptions[option.key] : []}
-              counts={optionCounts && (optionCounts.get(normalizeOptionName(option.key)) ?? new Map())}
-              onToggle={(v) => toggleOption(option.key, v)}
+              selected={Object.hasOwn(selectedOptions, option.key) ? selectedOptions[option.key] : NO_SELECTION}
+              counts={optionCounts && (optionCounts.get(normalizeOptionName(option.key)) ?? NO_COUNTS)}
+              onToggle={toggleOption}
             />
           ))}
 
@@ -334,7 +336,7 @@ export default function Sidebar({
               title="Tags"
               items={filterData.tags}
               selected={selectedTags}
-              onToggle={(v) => toggleSelection(selectedTags, setSelectedTags, v)}
+              onToggle={toggleTag}
             />
           )}
         </div>
@@ -344,26 +346,41 @@ export default function Sidebar({
   );
 }
 
+// The memo (with the stable handlers above) keeps typing in the search box or
+// the store field from re-rendering every checkbox of every section.
+export default memo(Sidebar);
+
 // `counts` (optional) maps a normalised value to how many products have that
 // value under the other current filters (that value alone: if another value of
 // the same option is selected, picking this one returns the union, not this
 // count); a value missing from it has none.
-function FilterSection({ title, items: collectionItems, selected, onToggle, counts }) {
+const FilterSection = memo(function FilterSection({ title, items: collectionItems, selected, onToggle, counts, sectionKey }) {
   // A selection restored from a link can name something this collection doesn't
   // have; list it (last) so it can still be seen and cleared.
-  const items = [...collectionItems, ...new Set(selected.filter(item => !collectionItems.includes(item)))];
+  const items = useMemo(() => {
+    const known = new Set(collectionItems);
+    return [...collectionItems, ...new Set(selected.filter(item => !known.has(item)))];
+  }, [collectionItems, selected]);
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
   const [expanded, setExpanded] = React.useState(items.length <= 8);
+  const [limit, setLimit] = React.useState(LIST_CHUNK);
   const idPrefix = useId();
   const titleId = `${idPrefix}-title`;
   const listId = `${idPrefix}-list`;
   const count = (item) => counts?.get(normalizeOptionValue(item)) ?? 0;
 
   // A collapsed section still shows what is selected, so no active filter is
-  // ever hidden behind "Show more".
-  const displayItems = expanded ? items : items.filter((item, i) => i < 5 || selected.includes(item));
+  // ever hidden behind "Show more". An expanded one shows the first `limit`
+  // values (plus what is selected), and more on request.
+  const shownCount = expanded ? limit : 5;
+  const displayItems = items.length <= shownCount ? items : items.filter((item, i) => i < shownCount || selectedSet.has(item));
   const hiddenCount = items.length - displayItems.length;
   const toggleText = expanded ? "Show less" : `Show ${formatCount(hiddenCount)} more`;
   const hasMore = expanded ? items.length > 5 : hiddenCount > 0;
+  const toggleExpanded = () => {
+    setExpanded(!expanded);
+    setLimit(LIST_CHUNK);
+  };
 
   return (
     <div role="group" aria-labelledby={titleId} className="space-y-2">
@@ -373,7 +390,7 @@ function FilterSection({ title, items: collectionItems, selected, onToggle, coun
           <><Separator /><Button
             variant="link"
             size="sm"
-            onClick={() => setExpanded(!expanded)}
+            onClick={toggleExpanded}
             aria-label={`${toggleText} in ${title}`}
             aria-expanded={expanded}
             aria-controls={listId}
@@ -388,8 +405,8 @@ function FilterSection({ title, items: collectionItems, selected, onToggle, coun
           <div key={item} className="flex items-center space-x-2">
             <Checkbox
               id={`${idPrefix}-${index}`}
-              checked={selected.includes(item)}
-              onCheckedChange={() => onToggle(item)}
+              checked={selectedSet.has(item)}
+              onCheckedChange={() => onToggle(item, sectionKey)}
             />
             <Label
               htmlFor={`${idPrefix}-${index}`}
@@ -410,9 +427,20 @@ function FilterSection({ title, items: collectionItems, selected, onToggle, coun
           </div>
         ))}
       </div>
+      {expanded && hiddenCount > 0 && (
+        <Button
+          variant="link"
+          size="sm"
+          onClick={() => setLimit(limit + LIST_CHUNK)}
+          aria-label={`Show ${formatCount(Math.min(LIST_CHUNK, hiddenCount))} more values in ${title}`}
+          className="text-sidebar-primary p-0 h-auto"
+        >
+          {`Show ${formatCount(Math.min(LIST_CHUNK, hiddenCount))} more (${formatCount(hiddenCount)} not shown)`}
+        </Button>
+      )}
     </div>
   );
-}
+});
 
 // "(12)" after a value; a zero is also italic and dimmed with the row, and
 // says so to screen readers, so it never relies on colour or opacity alone.

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from "react";
 import { Loader2, SlidersHorizontal } from "lucide-react";
 import Notice from "../components/Notice";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import {
   restoreListSelections,
   restoreOptionSelections,
   restorePriceRange,
-  prepareProducts,
+  prepareProductsInSlices,
   scopeProducts,
 } from "@/lib/filters";
 import {
@@ -156,6 +156,8 @@ export default function StoreLensApp() {
     if (aside?.contains(document.activeElement)) mainRef.current?.focus();
     setIsFilterDrawerOpen(false);
   };
+  // Stable, so the memoized sidebar isn't re-rendered by unrelated state.
+  const dismissFilterDrawer = useCallback(() => setIsFilterDrawerOpen(false), []);
   const adapterRef = useRef(defaultAdapter);
   // The adapter that loaded the products on screen. Filters, counts and the
   // sidebar follow this, not `adapter`: pasting another store changes
@@ -401,7 +403,9 @@ export default function StoreLensApp() {
     // and the finally keeps the loading spinner from getting stuck.
     try {
       try {
-        setProducts(prepareProducts(allProducts));
+        const prepared = await prepareProductsInSlices(allProducts);
+        if (!isCurrent()) return;
+        setProducts(prepared);
         setLoadedAdapter(loadAdapter);
         setPlatformNotices(notices ?? []);
         // The load worked, so the store really is on this platform.
@@ -624,7 +628,7 @@ export default function StoreLensApp() {
   }, [currentCollectionUrl, loadVersion]);
 
   // Set default filter values
-  const resetFilters = () => {
+  const resetFilters = useCallback(() => {
     setSearchQuery("");
     setSelectedVendors([]);
     setSelectedTypes([]);
@@ -633,7 +637,7 @@ export default function StoreLensApp() {
     setInStockOnly(true);
     setSaleOnly(false);
     setPriceRange([filterData.minPrice, filterData.maxPrice]);
-  };
+  }, [filterData.minPrice, filterData.maxPrice]);
 
   // Discovery only ever runs from a discrete user action (submit, paste,
   // history selection, retry) now — never from continuous typing — so there's
@@ -1008,7 +1012,7 @@ export default function StoreLensApp() {
             onReset={resetFilters}
             activeFilterCount={activeFilterCount}
             isOpen={isFilterDrawerOpen}
-            onClose={() => setIsFilterDrawerOpen(false)}
+            onClose={dismissFilterDrawer}
           />
         )}
 

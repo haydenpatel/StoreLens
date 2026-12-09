@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   buildFilterSearch,
   computeFilterData,
@@ -7,6 +7,7 @@ import {
   htmlToText,
   parseFilterParams,
   prepareProducts,
+  prepareProductsInSlices,
   scopeProducts,
   restoreListSelections,
   restoreOptionSelections,
@@ -1173,5 +1174,42 @@ describe("option names that name something on Object.prototype (#185, #193)", ()
     expect(filterAndSortProducts(products, state, {})).toHaveLength(1);
     expect(countActiveFilters(state, filterData) - countActiveFilters({ ...state, selectedOptions: {} }, filterData)).toBe(1);
     expect(buildFilterSearch(state, filterData)).toContain("options=");
+  });
+});
+
+describe("prepareProducts (#190)", () => {
+  const make = (title, description) => ({
+    id: title, title, description, variants: [{ price: 5, options: [] }], options: [],
+  });
+  const list = () => [make("b tee", "<p>Soft</p>"), make("A tee"), make("a tee", "<p>Warm</p>"), make("Tee 10"), make("Tee 2"), make("B tee")];
+  const order = (products, sortBy) => filterAndSortProducts(products, { ...defaults, inStockOnly: false, sortBy }).map((p) => p.title);
+
+  it("drops the description's markup but still searches its text", () => {
+    const [loaded] = prepareProducts(list());
+    expect(loaded).not.toHaveProperty("description");
+    const found = filterAndSortProducts(prepareProducts(list()), { ...defaults, inStockOnly: false, searchQuery: "warm" });
+    expect(found.map((p) => p.title)).toEqual(["a tee"]);
+  });
+
+  it("sorts by title from the precomputed rank exactly as the collator would", () => {
+    const raw = list();
+    const prepared = prepareProducts(raw);
+    expect(prepared.every((p) => Number.isInteger(p.titleRank))).toBe(true);
+    ["title-asc", "title-desc"].forEach((sortBy) => expect(order(prepared, sortBy)).toEqual(order(raw, sortBy)));
+    expect(order(prepared, "title-asc")).toEqual(["A tee", "a tee", "B tee", "b tee", "Tee 2", "Tee 10"]);
+  });
+
+  it("gives identical titles one rank, so their feed order is kept", () => {
+    const prepared = prepareProducts([{ ...make("Same"), id: 1 }, { ...make("Same"), id: 2 }, make("Other")]);
+    expect(prepared.map((p) => p.titleRank)).toEqual([1, 1, 0]);
+    expect(filterAndSortProducts(prepared, { ...defaults, inStockOnly: false, sortBy: "title-desc" }).map((p) => p.id)).toEqual([1, 2, "Other"]);
+  });
+
+  it("prepares in slices to the same result, handing the thread back between them", async () => {
+    const slices = vi.spyOn(globalThis, "setTimeout");
+    const sliced = await prepareProductsInSlices(list(), { sliceMs: 0 });
+    expect(slices).toHaveBeenCalled();
+    slices.mockRestore();
+    expect(sliced).toEqual(prepareProducts(list()));
   });
 });

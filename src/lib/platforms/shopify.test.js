@@ -1433,3 +1433,24 @@ describe("collections with no usable handle (#185)", () => {
     expect(result.collections.map((c) => c.handle)).toEqual(["tees"]);
   });
 });
+
+describe("normalizeShopifyProduct image sizes (#190)", () => {
+  const urls = (images) =>
+    normalizeShopifyProduct(product({ images }), "https://shop.example.com").images.map((image) => image.url);
+
+  it("asks Shopify's CDN for a tile-sized image, keeping the version parameter", () => {
+    expect(urls([{ src: "https://cdn.shopify.com/s/files/1/0/a.jpg?v=123" }])).toEqual([
+      "https://cdn.shopify.com/s/files/1/0/a.jpg?v=123&width=600",
+    ]);
+    expect(urls([{ src: "https://cdn.shopify.com/s/files/1/0/a.jpg" }])).toEqual(["https://cdn.shopify.com/s/files/1/0/a.jpg?width=600"]);
+    expect(urls([{ src: "https://cdn.shopify.com/a.jpg?width=2000" }])).toEqual(["https://cdn.shopify.com/a.jpg?width=600"]);
+  });
+
+  it("leaves other hosts and unreadable addresses alone", () => {
+    expect(urls([{ src: "https://example.com/a.jpg?v=1" }, { src: "/relative.jpg" }, {}])).toEqual([
+      "https://example.com/a.jpg?v=1",
+      "/relative.jpg",
+      "",
+    ]);
+  });
+});
