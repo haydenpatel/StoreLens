@@ -666,4 +666,31 @@ describe("the shared feed", () => {
     await expect(first).rejects.toMatchObject({ name: "AbortError" });
     expect((await second).products).toHaveLength(4);
   });
+
+  it("cancels the request once every caller has left, so a reload asks again instead of rejoining it", async () => {
+    let stall = true;
+    const fetchMock = stubShop(catalog(), (u) => (stall && u.pathname.endsWith("/products.json") ? new Promise(() => {}) : undefined));
+    const controller = new AbortController();
+    const first = bigcartelAdapter.fetchCollection(`${ORIGIN}/products`, { signal: controller.signal });
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort();
+    await expect(first).rejects.toMatchObject({ name: "AbortError" });
+
+    stall = false;
+    const result = await bigcartelAdapter.fetchCollection(`${ORIGIN}/products`);
+    expect(result.products).toHaveLength(4);
+    expect(requested(fetchMock, "products")).toHaveLength(2);
+  });
+
+  it("counts the keep-fresh time from when the products arrived, not when they were asked for", async () => {
+    const fetchMock = stubShop(catalog(), (u) =>
+      u.pathname.endsWith("/products.json") ? new Promise((resolve) => setTimeout(() => resolve(jsonResponse(catalog())), 20_000)) : undefined
+    );
+    const run = bigcartelAdapter.fetchCollection(`${ORIGIN}/products`);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await run;
+    await vi.advanceTimersByTimeAsync(20_000);
+    await bigcartelAdapter.fetchCollection(`${ORIGIN}/products`);
+    expect(requested(fetchMock, "products")).toHaveLength(1);
+  });
 });

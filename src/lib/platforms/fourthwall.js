@@ -17,6 +17,10 @@ const DEFAULT_COLLECTION = "all";
 // and four is about four times faster than one by one.
 const CONCURRENCY = 4;
 
+// Products per page. A page with fewer is the last, which saves asking for an
+// empty one after it.
+const PAGE_SIZE = 20;
+
 // A cap of our own (the platform has none), well past any shop seen in testing
 // (300 products is 15 pages), so a runaway listing can't fetch forever.
 export const MAX_PRODUCT_PAGES = 100;
@@ -66,7 +70,8 @@ function productUrl(raw, origin) {
   const url = typeof raw.url === "string" ? raw.url.trim() : "";
   if (/^https?:\/\//i.test(url)) return url;
   if (url.startsWith("/") && !url.startsWith("//")) return `${origin}${url}`;
-  return `${origin}/products/${asText(raw.handle)}`;
+  const handle = asText(raw.handle);
+  return handle ? `${origin}/products/${handle}` : null;
 }
 
 const looksLikeSize = (value) => value.split("/").every((part) => SIZE_TOKEN.test(part.trim()));
@@ -86,6 +91,8 @@ function toIsoDate(value) {
 // "Option 1", "Option 2"... Titles that don't split the same way for every
 // variant are kept whole as a single option.
 function guessOptions(variantTitles) {
+  // Variants with no title at all have no options to name.
+  if (variantTitles.every((title) => title.trim() === "")) return { options: [], variantOptions: variantTitles.map(() => []) };
   if (variantTitles.length === 0) return { options: [], variantOptions: [] };
   if (variantTitles.length === 1 && PLACEHOLDER_TITLES.has(variantTitles[0].trim().toLowerCase())) {
     return { options: [], variantOptions: variantTitles.map(() => []) };
@@ -207,9 +214,10 @@ async function fetchCollection(collectionUrl, { signal, onProgress, maxPages = M
       throw err instanceof SyntaxError ? new StoreError("unsupported-platform", { cause: err }) : await diagnose({ cause: err });
     }
     if (!Array.isArray(data?.products)) throw new StoreError("unsupported-platform");
-    // Never "done" from a page's size: the end is an empty page, whatever the
-    // page size turns out to be.
-    return { items: data.products.filter(isObject).map((raw) => normalizeFourthwallProduct(raw, origin)), done: false };
+    return {
+      items: data.products.filter(isObject).map((raw) => normalizeFourthwallProduct(raw, origin)),
+      done: data.products.length < PAGE_SIZE,
+    };
   };
 
   const { items, pageError, truncated } = await fetchPages({

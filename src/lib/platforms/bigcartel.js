@@ -66,9 +66,11 @@ const STORE_INFO_GRACE_MS = 750;
 // in the shop's own order. All are optional extras, so any failure (or a slow
 // answer) just means they are unknown, and products still load (prices then
 // show with the default "$", and the categories come from the products).
-async function readStoreInfo(shop) {
+async function readStoreInfo(shop, signal) {
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), STORE_INFO_TIMEOUT_MS);
+  const stop = () => timeout.abort();
+  signal?.addEventListener("abort", stop, { once: true });
   try {
     const response = await fetch(`${FEED_HOST}/${shop}/store.json`, { signal: timeout.signal });
     if (!response.ok) return {};
@@ -84,15 +86,16 @@ async function readStoreInfo(shop) {
     return {};
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
   }
 }
 
-// Reads a shop's products. Never given a signal: the request is shared between
-// callers (see loadFeed), so it isn't theirs to abort.
-async function readProducts(shop) {
+// Reads a shop's products. The signal is the shared request's own, not any one
+// caller's (see loadFeed).
+async function readProducts(shop, signal) {
   let response;
   try {
-    response = await fetchWithRetry(`${FEED_HOST}/${shop}/products.json`);
+    response = await fetchWithRetry(`${FEED_HOST}/${shop}/products.json`, { signal });
   } catch (err) {
     throw await diagnoseFailure({ cause: err });
   }
@@ -118,9 +121,9 @@ async function readProducts(shop) {
 // categories (prices show with the default "$", the dropdown comes from the
 // products) and picks them up when they arrive, for
 // whoever reads this cached feed next.
-async function readFeed(shop) {
-  const infoRequest = readStoreInfo(shop);
-  const products = await readProducts(shop);
+async function readFeed(shop, signal) {
+  const infoRequest = readStoreInfo(shop, signal);
+  const products = await readProducts(shop, signal);
   const feed = { products };
   let timer;
   const arrived = infoRequest.then((info) => {
@@ -136,9 +139,10 @@ async function readFeed(shop) {
 }
 
 // The shop's raw products and store info ({ products, currency?, productsCount?, categories? }),
-// from the shared copy when it is fresh. The request itself isn't tied to one
-// caller's signal (another may be waiting on it), so a caller that aborts just
-// stops waiting.
+// from the shared copy when it is fresh. The request belongs to no one caller:
+// a caller that aborts just stops waiting, and the request itself is only
+// cancelled (and forgotten, so a reload starts a new one rather than rejoining
+// a stalled one) once every caller waiting on it has gone.
 function loadFeed(shop, { signal, forceRefresh = false } = {}) {
   signal?.throwIfAborted();
   const cached = feeds.get(shop);
@@ -146,18 +150,40 @@ function loadFeed(shop, { signal, forceRefresh = false } = {}) {
   if (!entry) {
     // Drop shops last read long ago, so a long session doesn't hold every feed it has opened.
     for (const [key, old] of feeds) if (Date.now() - old.at >= FEED_TTL_MS) feeds.delete(key);
-    const promise = readFeed(shop);
-    entry = { at: Date.now(), promise };
+    const controller = new AbortController();
+    const promise = readFeed(shop, controller.signal);
+    entry = { at: Date.now(), promise, controller, waiting: 0, settled: false };
     feeds.set(shop, entry);
-    promise.catch(() => {
-      if (feeds.get(shop) === entry) feeds.delete(shop);
-    });
+    const current = entry;
+    promise.then(
+      () => {
+        // Fresh from when it arrived, not from when it was asked for.
+        current.settled = true;
+        current.at = Date.now();
+      },
+      () => {
+        current.settled = true;
+        if (feeds.get(shop) === current) feeds.delete(shop);
+      }
+    );
   }
-  if (!signal) return entry.promise;
+  const waited = entry;
+  // A caller with no signal never leaves, so it keeps the request alive.
+  waited.waiting += 1;
+  if (!signal) return waited.promise;
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
+    const onAbort = () => {
+      reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
+      waited.waiting -= 1;
+      if (waited.waiting === 0 && !waited.settled) {
+        waited.controller.abort();
+        if (feeds.get(shop) === waited) feeds.delete(shop);
+      }
+    };
     signal.addEventListener("abort", onAbort, { once: true });
-    entry.promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    waited.promise.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", onAbort);
+    });
   });
 }
 

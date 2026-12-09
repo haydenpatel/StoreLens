@@ -366,7 +366,8 @@ export default function StoreLensApp() {
         if (cancelled) setInfoNotice(describeStoreError(cancelledError()));
         else setError(describeFailure(err));
         setLoading(false);
-        if (!cancelled) forgetAdapter(new URL(url));
+        // A "not found" came from a store that answered, so its platform stands.
+        if (!cancelled && err?.kind !== "not-found") forgetAdapter(new URL(url));
         forgetFailedCollection(loadAdapter, url);
         showFailedStore(appPathFor(url), fromAddressBar);
       }
@@ -383,8 +384,9 @@ export default function StoreLensApp() {
         // store, so what is remembered about it stays.
         setInfoNotice(describeStoreError(pageError));
       } else {
-        // What was remembered about this store's platform may be out of date.
-        forgetAdapter(new URL(url));
+        // What was remembered about this store's platform may be out of date,
+        // unless the store answered: a missing collection says nothing about it.
+        if (pageError?.kind !== "not-found") forgetAdapter(new URL(url));
         // Only the shop saying it has no such collection means it is gone; being
         // offline, blocked or throttled says nothing about the collection.
         if (pageError?.kind === "not-found") forgetVisitedCollectionFor(loadAdapter, url);
