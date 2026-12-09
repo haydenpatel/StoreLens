@@ -20,6 +20,7 @@ import {
   restorePriceRange,
   prepareProducts,
   scopeProducts,
+  summarizeIgnored,
 } from "@/lib/filters";
 import {
   addressMatches,
@@ -858,7 +859,7 @@ export default function StoreLensApp() {
       else ignored.push(`Price: ${formatNumber(pending.priceRange[0])} - ${formatNumber(pending.priceRange[1])}`);
     }
     if (ignored.length > 0) {
-      setLinkWarning(`Some filters in this link don't apply to this collection and were ignored (${ignored.join(", ")}).`);
+      setLinkWarning(`Some filters in this link don't apply to this collection and were ignored (${summarizeIgnored(ignored)}).`);
     }
     // An entry is the whole view: with no sort in its link it is the default, so
     // Back/Forward can't carry the previous page's sort onto it. (Switching

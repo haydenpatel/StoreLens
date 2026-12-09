@@ -28,6 +28,17 @@ export function checkCors(headers) {
   return [value ? `Access-Control-Allow-Origin is "${value}"` : "no Access-Control-Allow-Origin header"];
 }
 
+// Shopify /products/{handle}.json: the adapter reads the currency of the
+// prices from a variant's price_currency (the bulk feed names none), so what it
+// relies on is a CORS-readable product with a three-letter currency code.
+export function validateShopifyProduct(data) {
+  const variants = isObject(data) && isObject(data.product) ? data.product.variants : undefined;
+  if (!Array.isArray(variants)) return ["response has no product.variants array"];
+  const code = variants.find((v) => isObject(v) && typeof v.price_currency === "string")?.price_currency;
+  if (code === undefined) return ["no variant.price_currency"];
+  return /^[A-Z]{3}$/.test(code) ? [] : ["variant.price_currency is not a three-letter code"];
+}
+
 // Shopify /collections/{handle}/products.json
 const SHOPIFY_PRODUCT_KEYS = [
   "id", "title", "handle", "body_html", "vendor", "product_type", "tags", "created_at", "variants", "images", "options",
