@@ -164,14 +164,33 @@ export function loadCollectionsCache(platformId, origin) {
   }
 }
 
+// A store controls its collection titles, and up to 5,000 uncapped ones could
+// fill localStorage and make the theme and Recent Stores saves fail until the
+// entry expires. So a cached title is cut to MAX_CACHED_TITLE_LENGTH, and a
+// list that is still bigger than MAX_CACHED_BYTES is not cached at all (the
+// next visit fetches it afresh).
+export const MAX_CACHED_TITLE_LENGTH = 200;
+export const MAX_CACHED_BYTES = 500_000;
+
 export function saveCollectionsCache(platformId, origin, collections, allProductsHandle) {
   try {
     const payload = {
       cachedAt: Date.now(),
-      collections,
+      collections: collections.map((c) =>
+        typeof c?.title === "string" && c.title.length > MAX_CACHED_TITLE_LENGTH
+          ? { ...c, title: c.title.slice(0, MAX_CACHED_TITLE_LENGTH) }
+          : c
+      ),
       allProductsHandle: allProductsHandle ?? null,
     };
-    saveCacheEntry("collections", cacheKey(platformId, origin), JSON.stringify(payload));
+    const json = JSON.stringify(payload);
+    const key = cacheKey(platformId, origin);
+    if (json.length > MAX_CACHED_BYTES) {
+      // Not cached, and an older smaller entry must not be served instead.
+      localStorage.removeItem(key);
+      return;
+    }
+    saveCacheEntry("collections", key, json);
   } catch {
     /* noop */
   }

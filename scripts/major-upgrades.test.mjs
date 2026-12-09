@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LABELS, findMajorUpgrades, issueBody, rangeMajor, releasesUrl } from "./major-upgrades.mjs";
+import { LABELS, findMajorUpgrades, issueBody, rangeMajor, releasesUrl, upgradeTitle } from "./major-upgrades.mjs";
 
 const pkg = {
   dependencies: { "lucide-react": "^0.554.0", react: "^19.2.0", "tailwind-merge": "^3.4.0" },
@@ -65,6 +65,12 @@ describe("findMajorUpgrades", () => {
         upgrades: [{ name: "@vitejs/plugin-react", range: "^5.1.0", latest: "6.1.1" }],
       },
     ]);
+  });
+
+  it("names every member's own title, so a group's issue is found whichever member it was named after", () => {
+    const [group] = findMajorUpgrades(pkg, outdated);
+    // The issue opened when only the plugin had a major carries the plugin's name.
+    expect(group.upgrades.map(upgradeTitle)).toEqual(["Upgrade vite to v8", "Upgrade @vitejs/plugin-react to v6"]);
   });
 
   it("opens no issue when the range already allows the latest major", () => {

@@ -7,6 +7,7 @@ import {
   validateFourthwallPage,
   validateShopifyCollections,
   validateShopifyPage,
+  validateShopifyProduct,
   worstStatus,
 } from "./checks.mjs";
 
@@ -58,6 +59,23 @@ describe("validateShopifyPage", () => {
   });
   it("flags a product with no variants", () => {
     expect(validateShopifyPage({ products: [{ ...shopifyProduct, variants: [] }] })).toEqual(["product.variants is empty"]);
+  });
+});
+
+describe("validateShopifyProduct", () => {
+  const product = (variants) => ({ product: { variants } });
+  it("accepts a product whose variants name a currency", () => {
+    expect(validateShopifyProduct(product([{ ...shopifyVariant, price_currency: "NZD" }]))).toEqual([]);
+  });
+  it("flags a missing currency", () => {
+    expect(validateShopifyProduct(product([shopifyVariant]))).toEqual(["no variant.price_currency"]);
+  });
+  it("flags a malformed code", () => {
+    expect(validateShopifyProduct(product([{ price_currency: "nzd" }]))).toEqual(["variant.price_currency is not a three-letter code"]);
+  });
+  it("flags a response without variants", () => {
+    expect(validateShopifyProduct({})).toEqual(["response has no product.variants array"]);
+    expect(validateShopifyProduct(null)).toEqual(["response has no product.variants array"]);
   });
 });
 
