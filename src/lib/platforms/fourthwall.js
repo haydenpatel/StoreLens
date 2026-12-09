@@ -66,7 +66,8 @@ function productUrl(raw, origin) {
   const url = typeof raw.url === "string" ? raw.url.trim() : "";
   if (/^https?:\/\//i.test(url)) return url;
   if (url.startsWith("/") && !url.startsWith("//")) return `${origin}${url}`;
-  return `${origin}/products/${asText(raw.handle)}`;
+  const handle = asText(raw.handle);
+  return handle ? `${origin}/products/${handle}` : null;
 }
 
 const looksLikeSize = (value) => value.split("/").every((part) => SIZE_TOKEN.test(part.trim()));
@@ -86,6 +87,8 @@ function toIsoDate(value) {
 // "Option 1", "Option 2"... Titles that don't split the same way for every
 // variant are kept whole as a single option.
 function guessOptions(variantTitles) {
+  // Variants with no title at all have no options to name.
+  if (variantTitles.every((title) => title.trim() === "")) return { options: [], variantOptions: variantTitles.map(() => []) };
   if (variantTitles.length === 0) return { options: [], variantOptions: [] };
   if (variantTitles.length === 1 && PLACEHOLDER_TITLES.has(variantTitles[0].trim().toLowerCase())) {
     return { options: [], variantOptions: variantTitles.map(() => []) };

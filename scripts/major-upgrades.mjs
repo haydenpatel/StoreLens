@@ -9,7 +9,9 @@
 // Needs `npm` and an authenticated `gh` (GH_TOKEN) on PATH. No `npm ci`:
 // it asks the registry for each direct dependency's latest version, so nothing
 // is installed or run. An upgrade is skipped if any issue (open or closed)
-// already has its title, so a second run creates nothing new.
+// already has the title of any member of its group (the title names the first
+// member with a major, which changes when another member gets one later), so
+// a second run creates nothing new.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -47,6 +49,8 @@ export function releasesUrl(repositoryUrl, name) {
     : `https://www.npmjs.com/package/${name}`;
 }
 
+export const upgradeTitle = ({ name, latest }) => `Upgrade ${name} to v${Number.parseInt(latest, 10)}`;
+
 // pkg: parsed package.json. latest: { name: { latest } } from the registry.
 // Returns [{ title, upgrades: [{ name, range, latest }] }], one per issue.
 export function findMajorUpgrades(pkg, latest) {
@@ -71,7 +75,7 @@ export function findMajorUpgrades(pkg, latest) {
   }
 
   return upgrades.map((members) => ({
-    title: `Upgrade ${members[0].name} to v${Number.parseInt(members[0].latest, 10)}`,
+    title: upgradeTitle(members[0]),
     upgrades: members,
   }));
 }
@@ -135,7 +139,7 @@ function main() {
   );
 
   for (const { title, upgrades } of found) {
-    if (existing.has(title)) {
+    if (upgrades.some((upgrade) => existing.has(upgradeTitle(upgrade)))) {
       console.log(`exists   ${title}`);
       continue;
     }

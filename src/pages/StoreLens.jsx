@@ -20,6 +20,7 @@ import {
   restorePriceRange,
   prepareProductsInSlices,
   scopeProducts,
+  summarizeIgnored,
 } from "@/lib/filters";
 import {
   addressMatches,
@@ -368,7 +369,8 @@ export default function StoreLensApp() {
         if (cancelled) setInfoNotice(describeStoreError(cancelledError()));
         else setError(describeFailure(err));
         setLoading(false);
-        if (!cancelled) forgetAdapter(new URL(url));
+        // A "not found" came from a store that answered, so its platform stands.
+        if (!cancelled && err?.kind !== "not-found") forgetAdapter(new URL(url));
         forgetFailedCollection(loadAdapter, url);
         showFailedStore(appPathFor(url), fromAddressBar);
       }
@@ -385,8 +387,9 @@ export default function StoreLensApp() {
         // store, so what is remembered about it stays.
         setInfoNotice(describeStoreError(pageError));
       } else {
-        // What was remembered about this store's platform may be out of date.
-        forgetAdapter(new URL(url));
+        // What was remembered about this store's platform may be out of date,
+        // unless the store answered: a missing collection says nothing about it.
+        if (pageError?.kind !== "not-found") forgetAdapter(new URL(url));
         // Only the shop saying it has no such collection means it is gone; being
         // offline, blocked or throttled says nothing about the collection.
         if (pageError?.kind === "not-found") forgetVisitedCollectionFor(loadAdapter, url);
@@ -860,7 +863,7 @@ export default function StoreLensApp() {
       else ignored.push(`Price: ${formatNumber(pending.priceRange[0])} - ${formatNumber(pending.priceRange[1])}`);
     }
     if (ignored.length > 0) {
-      setLinkWarning(`Some filters in this link don't apply to this collection and were ignored (${ignored.join(", ")}).`);
+      setLinkWarning(`Some filters in this link don't apply to this collection and were ignored (${summarizeIgnored(ignored)}).`);
     }
     // An entry is the whole view: with no sort in its link it is the default, so
     // Back/Forward can't carry the previous page's sort onto it. (Switching

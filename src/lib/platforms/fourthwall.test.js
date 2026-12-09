@@ -360,6 +360,16 @@ describe("fetchCollection", () => {
     expect(result).toMatchObject({ pageError: null, truncated: false });
   });
 
+  it("has no product link, not /products/, for a product without a handle", () => {
+    expect(normalizeFourthwallProduct(product({ handle: undefined, url: undefined }), ORIGIN).url).toBeNull();
+  });
+
+  it("has no options for variants with no title", () => {
+    const p = normalizeFourthwallProduct(product({ variants: [{ id: "1", price: { cents: 500 } }, { id: "2", title: null, price: { cents: 500 } }] }), ORIGIN);
+    expect(p.options).toEqual([]);
+    expect(p.variants.map((v) => v.title)).toEqual(["", ""]);
+  });
+
   it("shows the rest of a page that has a null product in it", async () => {
     stubShop([product({ handle: "a" }), null, product({ handle: "b" }), 5]);
     const result = await fourthwallAdapter.fetchCollection(COLLECTION);

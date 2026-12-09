@@ -28,6 +28,7 @@ import {
   validateFourthwallPage,
   validateShopifyCollections,
   validateShopifyPage,
+  validateShopifyProduct,
   worstStatus,
 } from "./smoke/checks.mjs";
 
@@ -142,6 +143,16 @@ async function checkShopify({ host, collection }) {
     } else {
       report.note += `, paging works`;
     }
+  }
+
+  // The currency of the prices comes from a single product's .json (#179). The
+  // adapter tolerates losing it (prices show "$"), so a problem is a warning.
+  const product = await request(`https://${host}/products/${encodeURIComponent(page1.data.products[0].handle)}.json`);
+  if (product.error || product.status !== 200 || product.parseError) {
+    report.warns.push("products/{handle}.json unavailable (prices fall back to $)");
+  } else {
+    const problems = [...checkCors(product.headers), ...validateShopifyProduct(product.data)];
+    if (problems.length) report.warns.push(`products/{handle}.json: ${problems.join("; ")}`);
   }
 
   // Collection discovery is a nice-to-have the adapter tolerates losing.

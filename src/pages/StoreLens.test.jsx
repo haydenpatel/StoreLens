@@ -896,11 +896,21 @@ describe("a Fourthwall shop", () => {
 
   it("forgets the remembered platform when a load fails", async () => {
     stub({ fourthwall: { [F]: shop() } });
+    const gone = "gone.example.com";
+    window.localStorage.setItem(`storelens:platform:v1:https://${gone}`, JSON.stringify({ platformId: "fourthwall", cachedAt: Date.now() }));
+    openAt(`/${gone}/collections/all`);
+
+    expect(await screen.findByText(/couldn't|can't|unreachable|blocked/i)).not.toBeNull();
+    expect(platformCache(gone)).toBeNull();
+  });
+
+  it("keeps the remembered platform when only the collection is missing", async () => {
+    stub({ fourthwall: { [F]: shop() } });
     window.localStorage.setItem(`storelens:platform:v1:https://${F}`, JSON.stringify({ platformId: "fourthwall", cachedAt: Date.now() }));
     openAt(`/${F}/collections/nope`);
 
     expect(await screen.findByText(/That collection wasn't found/)).not.toBeNull();
-    expect(platformCache(F)).toBeNull();
+    expect(platformCache(F).platformId).toBe("fourthwall");
   });
 
   it("shows what was pasted straight away while the platform is still being worked out", async () => {

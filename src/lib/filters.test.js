@@ -12,6 +12,9 @@ import {
   restoreListSelections,
   restoreOptionSelections,
   restorePriceRange,
+  summarizeIgnored,
+  MAX_IGNORED_SHOWN,
+  MAX_IGNORED_LENGTH,
 } from "./filters";
 import { normalizeShopifyProduct } from "./platforms/shopify";
 import { normalizeFourthwallProduct } from "./platforms/fourthwall";
@@ -1211,5 +1214,27 @@ describe("prepareProducts (#190)", () => {
     expect(slices).toHaveBeenCalled();
     slices.mockRestore();
     expect(sliced).toEqual(prepareProducts(list()));
+  });
+});
+
+describe("summarizeIgnored", () => {
+  it("cuts by code point, never leaving half a surrogate pair", () => {
+    const emoji = "\u{1F600}".repeat(MAX_IGNORED_LENGTH + 5);
+    const text = summarizeIgnored([emoji]);
+    expect(text).toBe(`${"\u{1F600}".repeat(MAX_IGNORED_LENGTH - 1)}\u2026`);
+    expect(text.isWellFormed()).toBe(true);
+  });
+
+  it("lists a few short values as they are", () => {
+    expect(summarizeIgnored(["Size: Gigantic", "Material"])).toBe("Size: Gigantic, Material");
+  });
+
+  it("cuts long values and counts the values beyond the limit", () => {
+    const long = "x".repeat(MAX_IGNORED_LENGTH * 3);
+    const many = Array.from({ length: MAX_IGNORED_SHOWN + 3 }, (_, i) => `v${i}`);
+    const text = summarizeIgnored([long, ...many]);
+    expect(text.startsWith(`${"x".repeat(MAX_IGNORED_LENGTH - 1)}\u2026, v0`)).toBe(true);
+    expect(text.endsWith(" and 4 more")).toBe(true);
+    expect(text.split(", ")).toHaveLength(MAX_IGNORED_SHOWN);
   });
 });
