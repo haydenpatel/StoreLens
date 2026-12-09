@@ -2313,6 +2313,40 @@ describe("preparing products (#190)", () => {
     expect(titleShown("Echo Hat")).not.toBeNull();
     expect(titleShown("Alpha Tee")).toBeNull();
   });
+
+  describe("Cancel while preparing (#222)", () => {
+    const cancelButton = () => screen.queryByRole("button", { name: "Cancel loading" });
+
+    it("stops preparing, ends as a cancel with no products, and lets a later load work", async () => {
+      const hold = deferred();
+      const entered = deferred();
+      prepare.hold = hold;
+      prepare.entered = entered.release;
+      vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: storeA() }));
+      openAt(`/${A}/collections/tees`);
+      await entered.promise;
+
+      // The products have arrived and are being prepared.
+      await waitFor(() => expect(cancelButton()).not.toBeNull());
+      await userEvent.setup().click(cancelButton());
+      hold.release();
+      await drain();
+
+      expect(await screen.findByText("Loading was cancelled before any products arrived.")).not.toBeNull();
+      expect(prepare.results).toEqual([null]);
+      expect(titleShown("Alpha Tee")).toBeNull();
+      expect(cancelButton()).toBeNull();
+      expect(input().disabled).toBe(false);
+
+      // The same store loads again straight away.
+      const user = userEvent.setup();
+      await user.click(input());
+      await user.clear(input());
+      await user.paste(`${A}/collections/mugs`);
+      await heading(2, 2);
+      expect(titleShown("Delta Mug")).not.toBeNull();
+    });
+  });
 });
 
 describe("bad feed data and unexpected errors (#185)", () => {
