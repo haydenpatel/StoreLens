@@ -23,6 +23,12 @@ const CURRENCY_TIMEOUT_MS = 5000;
 // "$". Longer than a small /meta.json read needed, as a product's .json is bigger.
 const CURRENCY_GRACE_MS = 2000;
 
+// A market's currency doesn't change between loads, so a read that succeeded is
+// kept and a store's next collection skips the product request. Failures are
+// not kept: they are asked again.
+const currencies = new Map();
+export const clearCurrencyCache = () => currencies.clear();
+
 // The currency the feed's prices are in. The bulk feed names none, and /meta.json
 // only gives the store's base currency, while the feed is converted to the
 // visitor's market. A single product's .json is served from the same market
@@ -41,7 +47,9 @@ async function readCurrency(base, handle, signal) {
     if (!response.ok) return undefined;
     const variants = (await response.json())?.product?.variants;
     const code = Array.isArray(variants) ? variants.find((v) => typeof v?.price_currency === "string")?.price_currency : undefined;
-    return typeof code === "string" && CURRENCY_CODE.test(code) ? code : undefined;
+    if (typeof code !== "string" || !CURRENCY_CODE.test(code)) return undefined;
+    currencies.set(base, code);
+    return code;
   } catch {
     return undefined;
   } finally {
@@ -172,7 +180,10 @@ async function fetchCollection(collectionUrl, { signal, maxPages = MAX_PRODUCT_P
   // Every Shopify store answers this, so it tells "this collection doesn't
   // exist" apart from "this store can't be read" when the first page fails.
   const probe = () => probeUrl(`${origin}/products.json?limit=1`, signal);
-  let currencyRequest = null;
+  let currencyRequest = currencies.has(marketOrigin) ? Promise.resolve(currencies.get(marketOrigin)) : null;
+  // A store or proxy that ignores `page` answers every request with the same
+  // products: a page opening with a product already seen ends the listing.
+  const firstIds = new Set();
 
   const fetchPage = async (page) => {
     // Only the first page is worth a probe: if it loaded, the store is readable.
@@ -203,6 +214,11 @@ async function fetchCollection(collectionUrl, { signal, maxPages = MAX_PRODUCT_P
     }
     if (!Array.isArray(data?.products)) throw new StoreError("unsupported-platform");
     const items = asObjects(data.products).map((raw) => normalizeShopifyProduct(raw, marketOrigin));
+    const firstId = items[0]?.id ?? items[0]?.handle;
+    if (firstId !== undefined && firstId !== "") {
+      if (firstIds.has(firstId)) return { items: [], done: true };
+      firstIds.add(firstId);
+    }
     // Read alongside the remaining pages: the products don't wait on it.
     const sample = items.find((item) => item.handle);
     if (page === 1 && sample && !currencyRequest) currencyRequest = readCurrency(marketOrigin, sample.handle, signal);
@@ -346,7 +362,9 @@ async function discoverCollections(origin, signal, { forceRefresh = false } = {}
 
     while (keepGoing && page <= maxPages) {
       const collections = await fetchCollectionsPage(origin, page, signal);
-      const signature = JSON.stringify(collections);
+      // A repeat is spotted by a page's first and last handles and its length.
+      const edge = (c) => (typeof c === "object" && c !== null ? c.handle : c);
+      const signature = `${edge(collections[0])}|${edge(collections[collections.length - 1])}|${collections.length}`;
       if (collections.length === 0 || seenPages.has(signature)) {
         break;
       }
@@ -361,8 +379,9 @@ async function discoverCollections(origin, signal, { forceRefresh = false } = {}
   } catch (err) {
     if (err?.name === "AbortError") throw err;
     listingError = err;
-    // Keep the pages that did load: a partial list beats none.
-    if (isTransient(err)) partial = true;
+    // Keep the pages that did load: a partial list beats none. Failing after
+    // some pages arrived is never the store's definitive answer either.
+    if (isTransient(err) || allCollections.length > 0) partial = true;
   }
 
   const mapped = allCollections

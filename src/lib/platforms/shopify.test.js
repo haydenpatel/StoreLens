@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  clearCurrencyCache,
   getCollectionJsonUrl,
   normalizeShopifyProduct,
   shopifyAdapter,
@@ -39,6 +40,7 @@ const probeUrls = (fetchMock) =>
 
 beforeEach(() => {
   vi.stubGlobal("localStorage", memoryStorage());
+  clearCurrencyCache();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -487,6 +489,17 @@ describe("fetchCollection", () => {
       expect(singleUrls(fetchMock)).toEqual([`${ORIGIN}/en-ca/products/p-0.json`]);
     });
 
+    it("stops paging a collection that ignores the page number", async () => {
+      const fetchMock = vi.fn(async (url) =>
+        /\/products\/[^/]+\.json$/.test(url) ? priced("USD") : jsonResponse({ products: rawProducts(250) })
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const result = await settled(shopifyAdapter.fetchCollection(COLLECTION));
+      expect(result.products).toHaveLength(250);
+      expect(feedCalls(fetchMock)).toBe(2);
+      expect(result).toMatchObject({ pageError: null, truncated: false });
+    });
+
     it("reads it once, however many pages there are", async () => {
       const fetchMock = vi.fn(async (url) => {
         if (/\/products\/[^/]+\.json$/.test(url)) return priced("USD");
@@ -498,6 +511,21 @@ describe("fetchCollection", () => {
       expect(result.products).toHaveLength(253);
       expect(singleUrls(fetchMock)).toHaveLength(1);
       expect(currencies(result).every((c) => c === "USD")).toBe(true);
+    });
+
+    it("reads it once per market across loads, and asks again after a failure", async () => {
+      let fail = true;
+      const fetchMock = vi.fn(async (url) => {
+        if (/\/products\/[^/]+\.json$/.test(url)) return fail ? jsonResponse({}, { ok: false, status: 500 }) : priced("USD");
+        return jsonResponse({ products: rawProducts(2) });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      await settled(shopifyAdapter.fetchCollection(COLLECTION));
+      fail = false;
+      await settled(shopifyAdapter.fetchCollection(COLLECTION));
+      const second = await settled(shopifyAdapter.fetchCollection(COLLECTION));
+      expect(second.products.every((p) => p.currency === "USD")).toBe(true);
+      expect(singleUrls(fetchMock)).toHaveLength(2);
     });
 
     it("encodes the handle in the request", async () => {
@@ -855,6 +883,24 @@ describe("listCollections when discovery fails transiently", () => {
     const { error } = await settle(shopifyAdapter.listCollections(ORIGIN));
     expect(error).toMatchObject({ kind: "rate-limited" });
     expect(loadCollectionsCache("shopify", ORIGIN)).toBeNull();
+  });
+
+  it("flags a list partial when a later page fails with a definitive-looking answer", async () => {
+    const full = Array.from({ length: 250 }, (_, i) => ({ handle: `c${i}`, title: `C${i}`, products_count: 1 }));
+    vi.stubGlobal("fetch", routedFetch({ listing: (page) => (page === 1 ? jsonResponse({ collections: full }) : status(404)) }));
+    const { value } = await settle(shopifyAdapter.listCollections(ORIGIN));
+    expect(value.collections).toHaveLength(250);
+    expect(value.partial).toBe(true);
+    expect(loadCollectionsCache("shopify", ORIGIN)).toBeNull();
+  });
+
+  it("stops paging a listing that ignores the page number", async () => {
+    const same = Array.from({ length: 250 }, (_, i) => ({ handle: `c${i}`, title: `C${i}`, products_count: 1 }));
+    const fetchMock = routedFetch({ listing: () => jsonResponse({ collections: same }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const { value } = await settle(shopifyAdapter.listCollections(ORIGIN));
+    expect(value.collections).toHaveLength(250);
+    expect(fetchMock.mock.calls.filter(([u]) => u.includes("/collections.json"))).toHaveLength(2);
   });
 
   it("keeps the pages that loaded when a later listing page fails, flagged partial and not cached", async () => {
