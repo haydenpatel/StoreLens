@@ -108,9 +108,8 @@ const titleOf = (product) => product.title || "";
 // sort keys. The markup of the description is dropped (only its folded text is
 // kept for search), so a collection doesn't hold every description twice.
 function prepareProduct(product) {
-  const prepared = { ...product, ...searchFieldsOf(product), sortKeys: sortKeysOf(product) };
-  delete prepared.description;
-  return prepared;
+  const { description: _description, ...rest } = product;
+  return { ...rest, ...searchFieldsOf(product), sortKeys: sortKeysOf(product) };
 }
 
 // Each product's place in the title order (equal titles share a place), worked
@@ -137,14 +136,17 @@ export function prepareProducts(products) {
 
 // The same, for a page that has to stay responsive: it hands the thread back
 // whenever a slice of work has run for `sliceMs` (parsing every description is
-// the slow part on a big collection).
-export async function prepareProductsInSlices(products, { sliceMs = 12 } = {}) {
+// the slow part on a big collection). `shouldContinue` is asked after each
+// hand-back; when it says no (the load was superseded) the work stops and the
+// result is null.
+export async function prepareProductsInSlices(products, { sliceMs = 12, shouldContinue = () => true } = {}) {
   const prepared = [];
   let sliceStart = performance.now();
   for (const product of products) {
     prepared.push(prepareProduct(product));
     if (performance.now() - sliceStart >= sliceMs) {
       await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!shouldContinue()) return null;
       sliceStart = performance.now();
     }
   }

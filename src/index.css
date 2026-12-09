@@ -31,6 +31,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
@@ -89,6 +90,7 @@
      against white, the header and the sidebar; the old value was 1.3-1.5:1. */
   --input: oklch(0.63 0.0068 286.2574);
   --ring: oklch(0.6048 0.2166 257.2136);
+  --sidebar: oklch(0.9846 0.0017 247.8389);
   --sidebar-primary: oklch(0.5155 0.1807 256.6832);
   --sidebar-accent-foreground: oklch(0.4675 0.1639 256.6956);
   --sidebar-border: oklch(0.8714 0.0068 286.2574);
@@ -150,6 +152,7 @@
   --ring: oklch(0.6048 0.2166 257.2136);
   /* Lifted from the light value so the Filters heading and "Show all" links
      reach 4.5:1 on the dark sidebar. */
+  --sidebar: oklch(0.2103 0.0059 285.8852);
   --sidebar-primary: oklch(0.7 0.15 257);
   --sidebar-accent-foreground: oklch(1.0000 0 0);
   --sidebar-border: oklch(0.2739 0.0055 286.0326);

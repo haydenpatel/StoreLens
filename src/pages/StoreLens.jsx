@@ -403,8 +403,8 @@ export default function StoreLensApp() {
     // and the finally keeps the loading spinner from getting stuck.
     try {
       try {
-        const prepared = await prepareProductsInSlices(allProducts);
-        if (!isCurrent()) return;
+        const prepared = await prepareProductsInSlices(allProducts, { shouldContinue: isCurrent });
+        if (!prepared || !isCurrent()) return;
         setProducts(prepared);
         setLoadedAdapter(loadAdapter);
         setPlatformNotices(notices ?? []);

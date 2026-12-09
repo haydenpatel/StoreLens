@@ -377,6 +377,20 @@ const FilterSection = memo(function FilterSection({ title, items: collectionItem
   const hiddenCount = items.length - displayItems.length;
   const toggleText = expanded ? "Show less" : `Show ${formatCount(hiddenCount)} more`;
   const hasMore = expanded ? items.length > 5 : hiddenCount > 0;
+  // The button that reveals the last chunk goes away with it; focus moves to the
+  // last value shown so it isn't dropped to <body>.
+  const listRef = useRef(null);
+  const focusLastRef = useRef(false);
+  useEffect(() => {
+    if (!focusLastRef.current) return;
+    focusLastRef.current = false;
+    const boxes = listRef.current?.querySelectorAll('[role="checkbox"]');
+    boxes?.[boxes.length - 1]?.focus();
+  }, [limit]);
+  const showMoreValues = () => {
+    focusLastRef.current = hiddenCount <= LIST_CHUNK;
+    setLimit(limit + LIST_CHUNK);
+  };
   const toggleExpanded = () => {
     setExpanded(!expanded);
     setLimit(LIST_CHUNK);
@@ -400,7 +414,7 @@ const FilterSection = memo(function FilterSection({ title, items: collectionItem
           </Button></>
         )}
       </div>
-      <div id={listId} className="space-y-2">
+      <div id={listId} ref={listRef} className="space-y-2">
         {displayItems.map((item, index) => (
           <div key={item} className="flex items-center space-x-2">
             <Checkbox
@@ -427,17 +441,20 @@ const FilterSection = memo(function FilterSection({ title, items: collectionItem
           </div>
         ))}
       </div>
-      {expanded && hiddenCount > 0 && (
-        <Button
-          variant="link"
-          size="sm"
-          onClick={() => setLimit(limit + LIST_CHUNK)}
-          aria-label={`Show ${formatCount(Math.min(LIST_CHUNK, hiddenCount))} more values in ${title}`}
-          className="text-sidebar-primary p-0 h-auto"
-        >
-          {`Show ${formatCount(Math.min(LIST_CHUNK, hiddenCount))} more (${formatCount(hiddenCount)} not shown)`}
-        </Button>
-      )}
+      {expanded && hiddenCount > 0 && (() => {
+        const moreText = `Show ${formatCount(Math.min(LIST_CHUNK, hiddenCount))} more (${formatCount(hiddenCount)} not shown)`;
+        return (
+          <Button
+            variant="link"
+            size="sm"
+            onClick={showMoreValues}
+            aria-label={`${moreText} in ${title}`}
+            className="text-sidebar-primary p-0 h-auto"
+          >
+            {moreText}
+          </Button>
+        );
+      })()}
     </div>
   );
 });

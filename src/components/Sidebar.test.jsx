@@ -170,12 +170,14 @@ describe("Sidebar long lists (#190)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Show 245 more in Tags" }));
     expect(checkbox("tag100")).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /tag101/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Show 100 more values in Tags" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show 100 more (150 not shown) in Tags" }));
     expect(checkbox("tag200")).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /tag201/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Show 50 more values in Tags" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show 50 more (50 not shown) in Tags" }));
     expect(checkbox("tag250")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /more values in Tags/ })).toBeNull();
+    // The button that was clicked is gone; focus went to the last value, not <body>.
+    expect(document.activeElement).toBe(checkbox("tag250"));
+    expect(screen.queryByRole("button", { name: /not shown\) in Tags/ })).toBeNull();
   });
 
   it("keeps a selected value beyond the cap visible and starts over after Show less", async () => {
@@ -183,7 +185,7 @@ describe("Sidebar long lists (#190)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Show 244 more in Tags" }));
     expect(checkbox("tag240").getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByRole("checkbox", { name: /tag150/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Show 100 more values in Tags" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show 100 more (149 not shown) in Tags" }));
     expect(checkbox("tag150")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Show less in Tags" }));
     await userEvent.click(screen.getByRole("button", { name: /Show \d+ more in Tags/ }));
