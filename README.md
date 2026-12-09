@@ -59,7 +59,7 @@ javascript:(()=>{const p=location.pathname.replace(/\/products\/.*$/,'').replace
 
 Then click the bookmark while on a store's page. It builds the same `/{host}{path}` link StoreLens uses, so:
 
-- On a collection page (`/collections/…`, or `/category/…` on Big Cartel) it opens that collection.
+- On a collection page (`/collections/…`, or `/category/…` on Big Cartel) it opens that collection. Shopify tag, vendor and type filter pages open the store instead.
 - On a product page or the store's home page it opens the store, and StoreLens loads its default collection. A locale prefix such as `/en-nzd` is kept.
 - It only helps on stores StoreLens supports (see [Supported platforms](#supported-platforms)). A Big Cartel shop on its own domain can't be read, as described in [Known Issues](#big-cartel).
 

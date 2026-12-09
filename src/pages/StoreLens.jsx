@@ -396,11 +396,9 @@ export default function StoreLensApp() {
       return;
     }
 
-    // Wrapped in finally: updateHistoryEntry writes to localStorage, which
-    // can throw (quota exceeded, private browsing, storage blocked) — that
-    // shouldn't leave the loading spinner stuck when products already loaded.
-    // Anything else that throws here (this isn't awaited by its callers) is
-    // reported rather than left as an empty page and an unhandled rejection.
+    // Anything that throws here (this isn't awaited by its callers) is
+    // reported rather than left as an empty page and an unhandled rejection,
+    // and the finally keeps the loading spinner from getting stuck.
     try {
       try {
         setProducts(prepareProducts(allProducts));
