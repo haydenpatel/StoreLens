@@ -102,6 +102,24 @@ function isPlaceholderOptions(options) {
 const asObjects = (value) =>
   Array.isArray(value) ? value.filter((item) => typeof item === "object" && item !== null && !Array.isArray(item)) : [];
 
+// The feed's `src` is the full-size upload (often 2000px or more) for a tile of
+// 200-350px. Shopify's CDN resizes on request: `width` keeps the aspect ratio
+// and never upscales. 600 covers the widest tile on a 2x screen. Other hosts
+// have no such parameter and are left alone.
+const IMAGE_CDN_HOST = "cdn.shopify.com";
+const IMAGE_WIDTH = 600;
+
+function sizedImageUrl(src) {
+  try {
+    const url = new URL(src);
+    if (url.hostname !== IMAGE_CDN_HOST) return src;
+    url.searchParams.set("width", String(IMAGE_WIDTH));
+    return url.toString();
+  } catch {
+    return src;
+  }
+}
+
 // Maps one raw /products.json entry onto the neutral product shape.
 export function normalizeShopifyProduct(raw, origin) {
   // One malformed entry (a null option, variant or image) is skipped, not allowed
@@ -141,7 +159,7 @@ export function normalizeShopifyProduct(raw, origin) {
     handle,
     title: asText(raw.title),
     url,
-    images: asObjects(raw.images).map((image) => ({ url: asText(image.src) })),
+    images: asObjects(raw.images).map((image) => ({ url: sizedImageUrl(asText(image.src)) })),
     description: asText(raw.body_html),
     vendors: asTexts([raw.vendor]),
     categories: asTexts([raw.product_type]),

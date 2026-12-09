@@ -40,15 +40,23 @@ vi.mock("../components/ProductGrid", async (importOriginal) => {
   };
 });
 
-// Wraps prepareProducts so a test can make it throw once products have arrived.
-const prepare = vi.hoisted(() => ({ fail: null }));
+// Wraps prepareProductsInSlices so a test can make it throw once products have arrived.
+const prepare = vi.hoisted(() => ({ fail: null, hold: null, entered: null, results: [] }));
 vi.mock("@/lib/filters", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    prepareProducts: (products) => {
+    prepareProductsInSlices: (products, options) => {
       if (prepare.fail) throw prepare.fail;
-      return actual.prepareProducts(products);
+      // Holds the next call (once) until the test releases it, slicing at every
+      // product, and records what each call returned. Without a hold it adds no
+      // ticks of its own, so other tests' timing is the real function's.
+      const hold = prepare.hold;
+      prepare.hold = null;
+      const run = () => actual.prepareProductsInSlices(products, hold ? { ...options, sliceMs: 0 } : options);
+      const result = hold ? (prepare.entered?.(), hold.promise.then(run)) : run();
+      result.then((value) => prepare.results.push(value));
+      return result;
     },
   };
 });
@@ -162,6 +170,8 @@ beforeEach(() => {
 afterEach(() => {
   slowResolve.override = null;
   prepare.fail = null;
+  prepare.hold = null;
+  prepare.results = [];
   vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
@@ -2274,6 +2284,34 @@ describe("cancelling a slow or stalled load (#148)", () => {
       await heading(300, 300);
       expect(screen.queryByText(/couldn't fetch the rest/)).toBeNull();
     });
+  });
+});
+
+describe("preparing products (#190)", () => {
+  it("stops preparing a load that was superseded meanwhile, and shows only the newer store", async () => {
+    const hold = deferred();
+    const entered = deferred();
+    prepare.hold = hold;
+    prepare.entered = entered.release;
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: storeA(), [B]: storeB() }));
+    openAt(`/${A}/collections/all`);
+    await entered.promise;
+
+    // The address bar moves to another store while the first is being prepared.
+    act(() => {
+      window.history.pushState({}, "", `/${B}/collections/all`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await heading(2, 2);
+    hold.release();
+    await drain();
+
+    // The newer load finished its list; the first one's work was abandoned at
+    // its first hand-back (null, not a list).
+    expect(prepare.results.filter((result) => result === null)).toHaveLength(1);
+    expect(prepare.results.filter((result) => result?.length === 2)).toHaveLength(1);
+    expect(titleShown("Echo Hat")).not.toBeNull();
+    expect(titleShown("Alpha Tee")).toBeNull();
   });
 });
 

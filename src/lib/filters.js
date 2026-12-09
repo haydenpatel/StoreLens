@@ -101,11 +101,56 @@ function sortKeysOf(product) {
   };
 }
 
+// The title a product is sorted by.
+const titleOf = (product) => product.title || "";
+
+// One product with what search and sorting need: the folded search text and the
+// sort keys. The markup of the description is dropped (only its folded text is
+// kept for search), so a collection doesn't hold every description twice.
+function prepareProduct(product) {
+  const { description: _description, ...rest } = product;
+  return { ...rest, ...searchFieldsOf(product), sortKeys: sortKeysOf(product) };
+}
+
+// Each product's place in the title order (equal titles share a place), worked
+// out once so the default sort compares two numbers instead of running the
+// collator over the whole result on every filter change. The locale is fixed
+// for the page's life, so the ranks never go stale.
+function assignTitleRanks(prepared) {
+  const order = prepared.map((_, index) => index).sort((i, j) => compareText(titleOf(prepared[i]), titleOf(prepared[j])));
+  let rank = 0;
+  order.forEach((index, place) => {
+    if (place > 0 && titleOf(prepared[index]) !== titleOf(prepared[order[place - 1]])) rank = place;
+    prepared[index].titleRank = rank;
+  });
+  return prepared;
+}
+
 // Adds what search and sorting need to each product, once when products load
-// rather than on every keystroke or comparison: the folded search text and the
-// sort keys. Products without them (as in tests) still work, just slower.
+// rather than on every keystroke or comparison: the folded search text, the
+// sort keys and the title rank. Products without them (as in tests) still work,
+// just slower.
 export function prepareProducts(products) {
-  return products.map((product) => ({ ...product, ...searchFieldsOf(product), sortKeys: sortKeysOf(product) }));
+  return assignTitleRanks(products.map(prepareProduct));
+}
+
+// The same, for a page that has to stay responsive: it hands the thread back
+// whenever a slice of work has run for `sliceMs` (parsing every description is
+// the slow part on a big collection). `shouldContinue` is asked after each
+// hand-back; when it says no (the load was superseded) the work stops and the
+// result is null.
+export async function prepareProductsInSlices(products, { sliceMs = 12, shouldContinue = () => true } = {}) {
+  const prepared = [];
+  let sliceStart = performance.now();
+  for (const product of products) {
+    prepared.push(prepareProduct(product));
+    if (performance.now() - sliceStart >= sliceMs) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!shouldContinue()) return null;
+      sliceStart = performance.now();
+    }
+  }
+  return assignTitleRanks(prepared);
 }
 
 // Parses filter/sort state out of the URL's query string (?q=...&vendor=a&vendor=b&...).
@@ -585,7 +630,9 @@ export function filterAndSortProducts(products, state, capabilities = {}, scoped
 
   if (sortBy === "title-asc" || sortBy === "title-desc") {
     const direction = sortBy === "title-asc" ? 1 : -1;
-    return filtered.sort((a, b) => direction * compareText(a.title || "", b.title || ""));
+    return filtered.sort((a, b) =>
+      direction * (a.titleRank !== undefined && b.titleRank !== undefined ? a.titleRank - b.titleRank : compareText(titleOf(a), titleOf(b)))
+    );
   }
   const keyOf = SORT_KEYS[sortBy];
   if (!keyOf) return filtered;

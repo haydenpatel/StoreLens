@@ -90,7 +90,10 @@ function ProductCard({ product }) {
 
   return (
     <Card className="group hover:shadow-lg transition-all duration-200 border-border py-0">
-      <CardContent className="p-0">
+      {/* content-visibility: the browser skips layout and paint of cards far
+          off screen (the cards stay mounted); on the content, not the Card, so
+          the hover shadow isn't clipped. */}
+      <CardContent className="p-0 [content-visibility:auto] [contain-intrinsic-size:auto_24rem]">
         {/* Image */}
         <div className="aspect-square overflow-hidden rounded-t-xl relative bg-product-image">
           {image ? (
