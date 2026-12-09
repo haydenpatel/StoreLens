@@ -23,6 +23,12 @@ const CURRENCY_TIMEOUT_MS = 5000;
 // "$". Longer than a small /meta.json read needed, as a product's .json is bigger.
 const CURRENCY_GRACE_MS = 2000;
 
+// A market's currency doesn't change between loads, so a read that succeeded is
+// kept and a store's next collection skips the product request. Failures are
+// not kept: they are asked again.
+const currencies = new Map();
+export const clearCurrencyCache = () => currencies.clear();
+
 // The currency the feed's prices are in. The bulk feed names none, and /meta.json
 // only gives the store's base currency, while the feed is converted to the
 // visitor's market. A single product's .json is served from the same market
@@ -30,12 +36,6 @@ const CURRENCY_GRACE_MS = 2000;
 // readable from the browser. `base` carries any Markets locale path. Any
 // failure, or a slow answer, just means it is unknown and prices show with the
 // default "$": a bare symbol is better than a confident wrong code.
-// A market's currency doesn't change between loads, so a read that succeeded is
-// kept and a store's next collection skips the product request. Failures are
-// not kept: they are asked again.
-const currencies = new Map();
-export const clearCurrencyCache = () => currencies.clear();
-
 async function readCurrency(base, handle, signal) {
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), CURRENCY_TIMEOUT_MS);
