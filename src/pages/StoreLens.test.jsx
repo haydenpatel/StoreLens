@@ -2076,6 +2076,20 @@ describe("cancelling a slow or stalled load (#148)", () => {
     expect(window.location.pathname).toBe(`/${A}/collections/all`);
   });
 
+  it("Cancel during the fetch still keeps the pages when preparing them is slow", async () => {
+    const hold = deferred();
+    prepare.hold = hold;
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: bigStore() }, (url) => (page2(url) ? never() : undefined)));
+    openAt(`/${A}/collections/all`);
+    await screen.findByText("Loaded 250 products…");
+    await userEvent.setup().click(cancelButton());
+    hold.release();
+
+    await heading(250, 250);
+    expect(await screen.findByText("Loaded 250 products; you stopped loading the rest.")).not.toBeNull();
+    controlsEnabled();
+  });
+
   it("is keyboard operable and hands focus to the page", async () => {
     vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: bigStore() }, (url) => (page2(url) ? never() : undefined)));
     openAt(`/${A}/collections/all`);
@@ -2323,6 +2337,7 @@ describe("preparing products (#190)", () => {
       prepare.hold = hold;
       prepare.entered = entered.release;
       vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: storeA() }));
+      window.localStorage.setItem(`storelens:platform:v1:https://${A}`, JSON.stringify({ platformId: "shopify", cachedAt: Date.now() }));
       openAt(`/${A}/collections/tees`);
       await entered.promise;
 
@@ -2337,6 +2352,8 @@ describe("preparing products (#190)", () => {
       expect(titleShown("Alpha Tee")).toBeNull();
       expect(cancelButton()).toBeNull();
       expect(input().disabled).toBe(false);
+      // Nothing is wrong with the store, so it stays remembered.
+      expect(JSON.parse(window.localStorage.getItem(`storelens:platform:v1:https://${A}`)).platformId).toBe("shopify");
 
       // The same store loads again straight away.
       const user = userEvent.setup();

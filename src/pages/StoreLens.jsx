@@ -254,8 +254,10 @@ export default function StoreLensApp() {
   // The Cancel button: stops the load in flight but, unlike superseding it,
   // keeps the pages that already arrived (see fetchPages). The load then ends
   // through its own path, with the partial-results warning or, when nothing had
-  // arrived, a notice. Once the pages are in, Cancel stops the products being
-  // prepared instead and the load ends with that same notice.
+  // arrived, a notice. A Cancel that comes after the pages are in stops the
+  // products being prepared instead, and the load ends with that same notice
+  // (best effort: preparation only looks at each slice's end, so a Cancel in a
+  // window shorter than one slice is not noticed).
   const cancelLoad = () => {
     const controller = fetchCollectionAbortRef.current;
     if (!controller || controller.signal.aborted) return;
@@ -407,8 +409,11 @@ export default function StoreLensApp() {
     // and the finally keeps the loading spinner from getting stuck.
     try {
       try {
+        // A cancel during the fetch keeps the pages that arrived (the partial-
+        // results warning below); only one after this point stops preparing.
+        const cancelledInFetch = isCancelled(controller.signal);
         const prepared = await prepareProductsInSlices(allProducts, {
-          shouldContinue: () => isCurrent() && !isCancelled(controller.signal),
+          shouldContinue: () => isCurrent() && (cancelledInFetch || !isCancelled(controller.signal)),
         });
         if (!isCurrent()) return;
         if (!prepared) {
