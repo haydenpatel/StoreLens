@@ -70,7 +70,6 @@ function trimTrailingEmpty(values) {
   return out;
 }
 
-// Maps one raw /products.json entry onto the neutral product shape.
 // Shopify returns tags as an array from /products.json, but some endpoints
 // return a comma-separated string.
 function normalizeTags(tags) {

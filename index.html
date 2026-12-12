@@ -12,7 +12,7 @@
          background) at it. Keep in step with src/lib/theme.js (key, rules and
          colours); theme.test.js runs this exact script against it. The CSP in
          public/_headers pins this script by sha256 hash, so editing it means
-         updating that hash (theme.test.js fails until you do). -->
+         updating that hash (src/lib/csp.test.js fails until you do). -->
     <script>
       (function () {
         var p = null;
