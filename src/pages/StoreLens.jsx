@@ -90,6 +90,9 @@ export default function StoreLensApp() {
   const [storeOrigin, setStoreOrigin] = useState("");
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
+  // Counts loads started, for the screen-reader announcement: a load served
+  // from a cache may never render with `loading` true.
+  const [loadId, setLoadId] = useState(0);
   // True while a pasted URL is being resolved to a platform, which can take a
   // network request for a store that can't be recognised from its URL.
   const [resolving, setResolving] = useState(false);
@@ -342,6 +345,7 @@ export default function StoreLensApp() {
     }
 
     setLoading(true);
+    setLoadId((id) => id + 1);
     setLoadProgress(0);
     clearMessage();
     setLoadWarning(null);
@@ -1047,7 +1051,7 @@ export default function StoreLensApp() {
             </Button>
           )}
 
-          <LoadStatus loading={loading} count={products.length} outcome={loadOutcome} />
+          <LoadStatus loading={loading} loadId={loadId} count={products.length} outcome={loadOutcome} />
 
           {loading && (
             <div className="flex flex-col items-center justify-center gap-3 h-64">
