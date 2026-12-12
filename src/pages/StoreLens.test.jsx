@@ -2090,6 +2090,25 @@ describe("cancelling a slow or stalled load (#148)", () => {
     controlsEnabled();
   });
 
+  it("Cancel while waiting for the currency, after the last page, ends the load as cancelled (#222)", async () => {
+    // A currency read that only an abort ends.
+    const stalled = (url, init) =>
+      url.pathname.startsWith("/products/")
+        ? new Promise((_, reject) =>
+            init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true })
+          )
+        : undefined;
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: storeA() }, stalled));
+    openAt(`/${A}/collections/tees`);
+    await screen.findByText("Loaded 3 products…");
+    await userEvent.setup().click(cancelButton());
+
+    expect(await screen.findByText("Loading was cancelled before any products arrived.")).not.toBeNull();
+    expect(titleShown("Alpha Tee")).toBeNull();
+    expect(cancelButton()).toBeNull();
+    expect(input().disabled).toBe(false);
+  });
+
   it("is keyboard operable and hands focus to the page", async () => {
     vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: bigStore() }, (url) => (page2(url) ? never() : undefined)));
     openAt(`/${A}/collections/all`);

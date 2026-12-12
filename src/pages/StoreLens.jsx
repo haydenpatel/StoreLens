@@ -254,10 +254,8 @@ export default function StoreLensApp() {
   // The Cancel button: stops the load in flight but, unlike superseding it,
   // keeps the pages that already arrived (see fetchPages). The load then ends
   // through its own path, with the partial-results warning or, when nothing had
-  // arrived, a notice. A Cancel that comes after the pages are in stops the
-  // products being prepared instead, and the load ends with that same notice
-  // (best effort: preparation only looks at each slice's end, so a Cancel in a
-  // window shorter than one slice is not noticed).
+  // arrived, a notice. A Cancel that comes after the fetch is over, while it
+  // is being wound up or its products prepared, ends with that same notice.
   const cancelLoad = () => {
     const controller = fetchCollectionAbortRef.current;
     if (!controller || controller.signal.aborted) return;
@@ -409,16 +407,17 @@ export default function StoreLensApp() {
     // and the finally keeps the loading spinner from getting stuck.
     try {
       try {
-        // A cancel during the fetch keeps the pages that arrived (the partial-
-        // results warning below); only one after this point stops preparing.
-        const cancelledInFetch = isCancelled(controller.signal);
+        // A cancel during the fetch keeps the pages that arrived (its pageError
+        // says so, for the partial-results warning below); one the fetch's
+        // outcome doesn't show came too late for that, and stops the load.
+        const stopped = () => pageError?.kind !== "cancelled" && isCancelled(controller.signal);
         const prepared = await prepareProductsInSlices(allProducts, {
-          shouldContinue: () => isCurrent() && (cancelledInFetch || !isCancelled(controller.signal)),
+          shouldContinue: () => isCurrent() && !stopped(),
         });
         if (!isCurrent()) return;
-        if (!prepared) {
-          // Cancelled while preparing: nothing is on screen yet, so end as a
-          // cancel before anything arrived does.
+        if (!prepared || stopped()) {
+          // Nothing is on screen yet, so end as a cancel before anything
+          // arrived does.
           setInfoNotice(describeStoreError(cancelledError()));
           forgetFailedCollection(loadAdapter, url);
           showFailedStore(appPathFor(url), fromAddressBar);
