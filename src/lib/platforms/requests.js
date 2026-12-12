@@ -92,16 +92,24 @@ export async function fetchPages({ fetchPage, concurrency = 1, maxPages = Infini
   while (!done && next <= maxPages) {
     const batch = [];
     for (let i = 0; i < concurrency && next + i <= maxPages; i++) batch.push(next + i);
-    const results = await Promise.allSettled(batch.map((page) => fetchPage(page)));
-    const cancelled = isCancelled(signal);
-    if (signal?.aborted && !cancelled) {
-      const rejected = results.find((r) => r.status === "rejected");
-      throw rejected ? rejected.reason : abortError(signal);
-    }
+    // Every page is settled to a value here, so one still in flight when the
+    // listing ends can finish (or fail) unwatched.
+    const requests = batch.map((page) =>
+      fetchPage(page).then(
+        (value) => ({ status: "fulfilled", value }),
+        (reason) => ({ status: "rejected", reason })
+      )
+    );
 
-    for (const result of results) {
+    // Read in page order, so the listing ends as soon as the pages up to its end
+    // are in, without waiting on any requested past it.
+    for (const request of requests) {
+      const result = await request;
+      if (signal?.aborted && !isCancelled(signal)) {
+        throw result.status === "rejected" ? result.reason : abortError(signal);
+      }
       if (result.status === "rejected") {
-        pageError = cancelled ? signal.reason : result.reason;
+        pageError = isCancelled(signal) ? signal.reason : result.reason;
         done = true;
         break;
       }
@@ -115,7 +123,7 @@ export async function fetchPages({ fetchPage, concurrency = 1, maxPages = Infini
     }
     next += batch.length;
     // Cancelled while every page of the batch still came back.
-    if (cancelled && !done) {
+    if (isCancelled(signal) && !done) {
       pageError = signal.reason;
       done = true;
     }

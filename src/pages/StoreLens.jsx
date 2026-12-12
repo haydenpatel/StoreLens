@@ -254,7 +254,9 @@ export default function StoreLensApp() {
   // The Cancel button: stops the load in flight but, unlike superseding it,
   // keeps the pages that already arrived (see fetchPages). The load then ends
   // through its own path, with the partial-results warning or, when nothing had
-  // arrived, a notice.
+  // arrived, a notice. Once every page is in, a Cancel while the load is being
+  // wound up or its products prepared ends with that same notice, unless a page
+  // had failed: then what loaded is still shown, with that warning.
   const cancelLoad = () => {
     const controller = fetchCollectionAbortRef.current;
     if (!controller || controller.signal.aborted) return;
@@ -406,8 +408,22 @@ export default function StoreLensApp() {
     // and the finally keeps the loading spinner from getting stuck.
     try {
       try {
-        const prepared = await prepareProductsInSlices(allProducts, { shouldContinue: isCurrent });
-        if (!prepared || !isCurrent()) return;
+        // A fetch with a pageError is never discarded: it is a partial list, cut
+        // short by this cancel or by a failure, and shown with its warning below.
+        // Only cancelling a fetch that ran to its end stops the load.
+        const stopped = () => !pageError && isCancelled(controller.signal);
+        const prepared = await prepareProductsInSlices(allProducts, {
+          shouldContinue: () => isCurrent() && !stopped(),
+        });
+        if (!isCurrent()) return;
+        if (!prepared || stopped()) {
+          // Nothing is on screen yet, so end as a cancel before anything
+          // arrived does.
+          setInfoNotice(describeStoreError(cancelledError()));
+          forgetFailedCollection(loadAdapter, url);
+          showFailedStore(appPathFor(url), fromAddressBar);
+          return;
+        }
         setProducts(prepared);
         setLoadedAdapter(loadAdapter);
         setPlatformNotices(notices ?? []);

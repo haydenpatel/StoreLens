@@ -2076,6 +2076,64 @@ describe("cancelling a slow or stalled load (#148)", () => {
     expect(window.location.pathname).toBe(`/${A}/collections/all`);
   });
 
+  it("Cancel during the fetch still keeps the pages when preparing them is slow", async () => {
+    const hold = deferred();
+    prepare.hold = hold;
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: bigStore() }, (url) => (page2(url) ? never() : undefined)));
+    openAt(`/${A}/collections/all`);
+    await screen.findByText("Loaded 250 products…");
+    await userEvent.setup().click(cancelButton());
+    hold.release();
+
+    await heading(250, 250);
+    expect(await screen.findByText("Loaded 250 products; you stopped loading the rest.")).not.toBeNull();
+    controlsEnabled();
+  });
+
+  it("Cancel while waiting for the currency, after the last page, ends the load as cancelled (#222)", async () => {
+    // A currency read that only an abort ends.
+    const stalled = (url, init) =>
+      url.pathname.startsWith("/products/")
+        ? new Promise((_, reject) =>
+            init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true })
+          )
+        : undefined;
+    vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: storeA() }, stalled));
+    openAt(`/${A}/collections/tees`);
+    await screen.findByText("Loaded 3 products…");
+    await userEvent.setup().click(cancelButton());
+
+    expect(await screen.findByText("Loading was cancelled before any products arrived.")).not.toBeNull();
+    expect(titleShown("Alpha Tee")).toBeNull();
+    expect(cancelButton()).toBeNull();
+    expect(input().disabled).toBe(false);
+  });
+
+  it("Cancel while waiting for the currency keeps the pages of a load whose later page failed (#222)", async () => {
+    let failed = false;
+    const fetchMock = fakeShopifyFetch({ [A]: bigStore() }, (url, init) => {
+      if (page2(url)) {
+        failed = true;
+        return Promise.resolve(jsonResponse({}, { ok: false, status: 404 }));
+      }
+      // A currency read that only an abort ends.
+      return url.pathname.startsWith("/products/")
+        ? new Promise((_, reject) =>
+            init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true })
+          )
+        : undefined;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    openAt(`/${A}/collections/all`);
+    await waitFor(() => expect(failed).toBe(true));
+    await drain();
+    await userEvent.setup().click(cancelButton());
+
+    await heading(250, 250);
+    expect(await screen.findByText(/Loaded 250 products, but couldn't fetch the rest/)).not.toBeNull();
+    controlsEnabled();
+  });
+
   it("is keyboard operable and hands focus to the page", async () => {
     vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: bigStore() }, (url) => (page2(url) ? never() : undefined)));
     openAt(`/${A}/collections/all`);
@@ -2312,6 +2370,43 @@ describe("preparing products (#190)", () => {
     expect(prepare.results.filter((result) => result?.length === 2)).toHaveLength(1);
     expect(titleShown("Echo Hat")).not.toBeNull();
     expect(titleShown("Alpha Tee")).toBeNull();
+  });
+
+  describe("Cancel while preparing (#222)", () => {
+    const cancelButton = () => screen.queryByRole("button", { name: "Cancel loading" });
+
+    it("stops preparing, ends as a cancel with no products, and lets a later load work", async () => {
+      const hold = deferred();
+      const entered = deferred();
+      prepare.hold = hold;
+      prepare.entered = entered.release;
+      vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: storeA() }));
+      window.localStorage.setItem(`storelens:platform:v1:https://${A}`, JSON.stringify({ platformId: "shopify", cachedAt: Date.now() }));
+      openAt(`/${A}/collections/tees`);
+      await entered.promise;
+
+      // The products have arrived and are being prepared.
+      await waitFor(() => expect(cancelButton()).not.toBeNull());
+      await userEvent.setup().click(cancelButton());
+      hold.release();
+      await drain();
+
+      expect(await screen.findByText("Loading was cancelled before any products arrived.")).not.toBeNull();
+      expect(prepare.results).toEqual([null]);
+      expect(titleShown("Alpha Tee")).toBeNull();
+      expect(cancelButton()).toBeNull();
+      expect(input().disabled).toBe(false);
+      // Nothing is wrong with the store, so it stays remembered.
+      expect(JSON.parse(window.localStorage.getItem(`storelens:platform:v1:https://${A}`)).platformId).toBe("shopify");
+
+      // The same store loads again straight away.
+      const user = userEvent.setup();
+      await user.click(input());
+      await user.clear(input());
+      await user.paste(`${A}/collections/mugs`);
+      await heading(2, 2);
+      expect(titleShown("Delta Mug")).not.toBeNull();
+    });
   });
 });
 
