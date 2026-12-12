@@ -455,6 +455,17 @@ describe("fetchPages", () => {
       expect(result.items).toEqual([1, 2]);
     });
 
+    it("resolves once the list is complete, without waiting for pages past the end", async () => {
+      // Page 2 is the end; pages 3 and 4 never answer.
+      const fetchPage = vi.fn((page) =>
+        page <= 2 ? Promise.resolve({ items: page === 1 ? [page] : [], done: false }) : new Promise(() => {})
+      );
+      let result;
+      fetchPages({ fetchPage, concurrency: 4 }).then((value) => (result = value));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(result).toEqual({ items: [1], pageError: null, truncated: false });
+    });
+
     it("does not start more pages than maxPages", async () => {
       const fetchPage = vi.fn(async (page) => ({ items: [page], done: false }));
       const result = await fetchPages({ fetchPage, concurrency: 4, maxPages: 6 });

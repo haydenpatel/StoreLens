@@ -2109,6 +2109,31 @@ describe("cancelling a slow or stalled load (#148)", () => {
     expect(input().disabled).toBe(false);
   });
 
+  it("Cancel while waiting for the currency keeps the pages of a load whose later page failed (#222)", async () => {
+    let failed = false;
+    const fetchMock = fakeShopifyFetch({ [A]: bigStore() }, (url, init) => {
+      if (page2(url)) {
+        failed = true;
+        return Promise.resolve(jsonResponse({}, { ok: false, status: 404 }));
+      }
+      // A currency read that only an abort ends.
+      return url.pathname.startsWith("/products/")
+        ? new Promise((_, reject) =>
+            init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true })
+          )
+        : undefined;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    openAt(`/${A}/collections/all`);
+    await waitFor(() => expect(failed).toBe(true));
+    await drain();
+    await userEvent.setup().click(cancelButton());
+
+    await heading(250, 250);
+    expect(await screen.findByText(/Loaded 250 products, but couldn't fetch the rest/)).not.toBeNull();
+    controlsEnabled();
+  });
+
   it("is keyboard operable and hands focus to the page", async () => {
     vi.stubGlobal("fetch", fakeShopifyFetch({ [A]: bigStore() }, (url) => (page2(url) ? never() : undefined)));
     openAt(`/${A}/collections/all`);
