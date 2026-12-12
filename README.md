@@ -41,7 +41,7 @@ Each platform is a small adapter (`src/lib/platforms/`) that turns the platform'
 - Recent Stores to quickly re-visit stores you have opened
 - Shareable links: the address keeps the store, collection, filters and sort, so a link reopens the same view. Selections the collection doesn't have are dropped with a warning, and prices are clamped to its range
 - A bookmarklet that opens the store you're browsing in StoreLens (see [Open a store in StoreLens](#open-a-store-in-storelens))
-- Partial results with a warning if a page of products fails to load, instead of discarding what already loaded; a Cancel button appears while products load and keeps what has loaded so far, and each request attempt (including reading its response) times out after 30 seconds
+- Partial results with a warning if a page of products fails to load, instead of discarding what already loaded; a Cancel button appears while products load and, while pages are still being fetched, keeps what has arrived, and each request attempt (including reading its response) times out after 30 seconds
 - Clean UI built with Tailwind + shadcn/ui, in a light or dark theme: it follows your system setting, and the Theme menu in the header can override it (System, Light or Dark; remembered in this browser)  
 - Per-platform differences: a Fourthwall shop's collection dropdown offers "All Products", the collection in the link and the collections you have opened on that shop before (remembered in this browser, a few handles per shop), with a note saying why it can't list the rest (Fourthwall's collections can't be read from the browser, so paste a collection's link to open one); it has no vendor, type, tag or description filtering, because Fourthwall doesn't provide that data
 - Per-platform differences: a Big Cartel shop's collections are its categories (a product in several categories appears in each), "Artists" replaces the vendor filter and only shows for shops that fill it in, and there is no tag filtering because Big Cartel has no tags
@@ -71,7 +71,7 @@ StoreLens has no server of its own that receives store data: the page is static,
 
 - **Cloudflare Web Analytics.** The production site at storelens.pages.dev has Cloudflare's Web Analytics beacon (`static.cloudflareinsights.com/beacon.min.js`, which reports to `cloudflareinsights.com`). It is injected by Cloudflare Pages, so it is not in this repository or in the local dev build. As observed from the beacon's own requests on 2026-11-01, it reports the page path, which includes the store and collection you opened, but not the query string, so filters, search text and sort are not sent. It also sends browser and version, performance timings, JS heap size and the site token. What Cloudflare then stores or shows is Cloudflare's matter, not something this repository controls. URL fragments were not tested.
 - **Cloudflare Pages hosting.** The site is hosted on Cloudflare Pages, which, like any web host, sees each request's IP address, country, browser and path (including the store in the address, but not the query string) in its request logs. These are used only for aggregate usage numbers and finding bugs, and retention follows Cloudflare's policy for the account's plan.
-- **The stores themselves.** Your browser requests the store's product feeds directly from the store (Shopify `/products.json`, `/collections.json` and each product's `/products/{handle}.json`; Fourthwall `/collections/{handle}/{page}.json`), and loads product images from the platform's image CDN: `cdn.shopify.com` for Shopify and `imgproxy.fourthwall.dev` for Fourthwall. Big Cartel feeds come from `api.bigcartel.com`, with images from `assets.bigcartel.com`. Those image hosts come from the URLs in each live feed (for Fourthwall and Big Cartel StoreLens only passes the feed's URLs through), so they can change. These stores see your IP address, and what you open, as they would for any visitor. The hosted site sends no `Referer` header, so they don't learn that the request came from StoreLens.
+- **The stores themselves.** Your browser requests the store's product feeds directly from the store (Shopify `/products.json`, `/collections.json` and one product's `/products/{handle}.json` for the currency, once per market per session; Fourthwall `/collections/{handle}/{page}.json`), and loads product images from the platform's image CDN: `cdn.shopify.com` for Shopify and `imgproxy.fourthwall.dev` for Fourthwall. Big Cartel feeds come from `api.bigcartel.com`, with images from `assets.bigcartel.com`. Those image hosts come from the URLs in each live feed (for Fourthwall and Big Cartel StoreLens only passes the feed's URLs through), so they can change. These stores see your IP address, and what you open, as they would for any visitor. The hosted site sends no `Referer` header, so they don't learn that the request came from StoreLens.
 - **Shared links.** A StoreLens link names a store in its address, so opening one makes the recipient's browser contact that store, as above. Only share a link with someone you'd be comfortable showing that store to.
 - **Browser storage.** StoreLens keeps the following in this browser's `localStorage` only; it is never sent anywhere:
   - `storelens-theme`: your Theme menu choice (System, Light or Dark).
@@ -80,7 +80,7 @@ StoreLens has no server of its own that receives store data: the page is static,
   - `storelens:platform:v1:{store}`: which platform a store was recognised as, remembered for seven days.
   - `storelens:visited-collections:v1`: the collection handles you have opened on Fourthwall shops (up to 20 per shop, 25 shops).
 
-  When StoreLens saves one of the two caches it also deletes expired entries and entries left by older versions of those caches (and nothing else; keys from before the caches were versioned are not removed).
+  When StoreLens saves one of the two caches it also deletes expired entries and entries left by older versions of those caches (and nothing else; keys from before the caches were versioned are not removed). A collection list too big to cache also removes that store's own entry.
 
   Clearing the site's data in your browser removes all of it.
 
@@ -131,7 +131,7 @@ StoreLens needs Chrome 111+, Edge 111+, Firefox 128+ or Safari 16.4+. That is th
 
 StoreLens 1.0 is feature-complete for the supported platforms. It relies on each platform’s public JSON endpoints, so stores that restrict or heavily customise their storefront data may return incomplete or inconsistent information. See Known Issues below.
 
-**A note about very large collections:** StoreLens works by fetching every product in a collection. Extremely large catalogues may load slowly, and performance will depend on your browser and computer. A slow load can be cancelled, and the products loaded so far are kept.
+**A note about very large collections:** StoreLens works by fetching every product in a collection. Extremely large catalogues may load slowly, and performance will depend on your browser and computer. A slow load can be cancelled, and cancelling while pages are still loading keeps what has arrived.
 
 ## Known Issues
 
