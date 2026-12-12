@@ -111,6 +111,8 @@ const storeB = () => ({ collections: { all: [item("Echo Hat", "Zed"), item("Foxt
 const heading = (shown, total) =>
   screen.findByText((_, el) => el?.textContent === `Showing ${shown} of ${total} products`);
 const titleShown = (title) => screen.queryByText(title);
+// The product count line, not the screen-reader announcement, which also ends in "products".
+const countLine = () => screen.queryByText(/products$/, { ignore: ".sr-only *, script, style" });
 const input = () => screen.getByPlaceholderText("Paste a store or collection URL");
 
 let pushSpy;
@@ -368,7 +370,7 @@ describe("a store that can't be opened (#35)", () => {
     await user.paste(B);
 
     expect(await screen.findByText(/couldn't automatically find an all-products collection/)).not.toBeNull();
-    expect(screen.queryByText(/products$/)).toBeNull();
+    expect(countLine()).toBeNull();
     expect(titleShown("Alpha Tee")).toBeNull();
     expect(screen.queryByText("Filters")).toBeNull();
     expect(pushedPaths()).toEqual([`/${B}`]);
@@ -1009,6 +1011,56 @@ describe("a Big Cartel shop", () => {
     expect(screen.getAllByRole("combobox")[0].textContent).toBe("All Products (4)");
   });
 
+  // The feed is cached after discovery, so the load that follows finishes
+  // before React renders the loading state (#226).
+  describe("the load announcement (#226)", () => {
+    const paste = async (user, value) => {
+      await user.clear(input());
+      await user.click(input());
+      await user.paste(value);
+    };
+    // The product count line is a status region too.
+    const status = () => document.querySelector("p.sr-only[role=status]");
+
+    it("announces a load served from the cached feed, replacing the previous store's message", async () => {
+      const stores = fakeStoresFetch({ shopify: { [A]: storeA() }, bigcartel: { "example-shop": feed() } });
+      // Like a real network, answer in a later task, not within the same one.
+      vi.stubGlobal("fetch", async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return stores(...args);
+      });
+      openAt("/");
+      const user = userEvent.setup();
+
+      await paste(user, A);
+      await heading(3, 3);
+      await waitFor(() => expect(status().textContent).toBe("Finished loading 3 products"));
+
+      await paste(user, BC);
+      await heading(4, 4);
+      await waitFor(() => expect(status().textContent).toBe("Finished loading 4 products"));
+    });
+
+    it("announces the same message again for another load of the same size", async () => {
+      stub({ "example-shop": feed(), "other-shop": feed() });
+      openAt("/");
+      const user = userEvent.setup();
+
+      await paste(user, BC);
+      await heading(4, 4);
+      await waitFor(() => expect(status().textContent).toBe("Finished loading 4 products"));
+
+      const added = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes) added.push(node.textContent);
+      });
+      observer.observe(status(), { childList: true, characterData: true, subtree: true });
+      await paste(user, "other-shop.bigcartel.com");
+      await waitFor(() => expect(added).toContain("Finished loading 4 products"));
+      observer.disconnect();
+    });
+  });
+
   describe("prices", () => {
     const shownPrices = () => screen.getAllByText(/^[^\d\s]*\d+\.\d{2}(\s[A-Z]{3})?$/).map((el) => el.textContent);
 
@@ -1412,7 +1464,7 @@ describe("history writes and load cancellation (#82)", () => {
 
       expect(screen.getByText("Please enter a valid store or collection URL")).not.toBeNull();
       expect(titleShown("Bravo Tee")).toBeNull();
-      expect(screen.queryByText(/products$/)).toBeNull();
+      expect(countLine()).toBeNull();
       expect(screen.queryByText("Filters")).toBeNull();
       expect(here()).toBe("/");
       expect(pushedPaths()).toEqual(["/"]);

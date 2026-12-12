@@ -51,3 +51,33 @@ describe("LoadStatus (#145)", () => {
     }
   );
 });
+
+// A load served from a cache starts and ends before React renders, so `loading`
+// is never seen true and only the load number moves (#226).
+describe("LoadStatus, for a load that was never seen loading (#226)", () => {
+  it("announces how it ended, replacing the earlier message", () => {
+    const { rerender } = render(<LoadStatus loading={false} count={0} loadId={0} />);
+    rerender(<LoadStatus loading loadId={1} count={0} />);
+    rerender(<LoadStatus loading={false} loadId={1} count={692} />);
+    rerender(<LoadStatus loading={false} loadId={2} count={4} />);
+    expect(screen.getByRole("status").textContent).toBe("Finished loading 4 products");
+  });
+
+  it("puts an identical message in again as a new node, so it is read again", () => {
+    const { rerender } = render(<LoadStatus loading={false} count={4} loadId={0} />);
+    rerender(<LoadStatus loading={false} loadId={1} count={4} />);
+    const status = screen.getByRole("status");
+    const first = status.firstChild;
+    rerender(<LoadStatus loading={false} loadId={2} count={4} />);
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("Finished loading 4 products");
+    expect(status.firstChild).not.toBe(first);
+  });
+
+  it("leaves the message alone when only the count changes between loads", () => {
+    const { rerender } = render(<LoadStatus loading={false} count={0} loadId={0} />);
+    rerender(<LoadStatus loading={false} loadId={1} count={4} />);
+    rerender(<LoadStatus loading={false} loadId={1} count={0} />);
+    expect(screen.getByRole("status").textContent).toBe("Finished loading 4 products");
+  });
+});

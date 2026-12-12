@@ -19,22 +19,28 @@ function endMessage(count, outcome) {
 // a live region added to the page together with its text is often not
 // announced. The visible spinner and running count are hidden from assistive
 // tech (`aria-hidden`) so nothing is read twice.
-export default function LoadStatus({ loading, count, outcome = "finished" }) {
-  const [message, setMessage] = useState("");
-  const wasLoading = useRef(false);
+//
+// `loadId` changes each time a load starts. A load served from a cache can end
+// before React renders it as loading, so the change is what shows it happened.
+// The text is keyed by it: a message identical to the previous load's is then a
+// new node, which a live region reads again.
+export default function LoadStatus({ loading, loadId = 0, count, outcome = "finished" }) {
+  const [announcement, setAnnouncement] = useState({ loadId, message: "" });
+  const previous = useRef({ loading: false, loadId });
 
   useEffect(() => {
-    if (loading && !wasLoading.current) {
-      setMessage("Loading products");
-    } else if (!loading && wasLoading.current) {
-      setMessage(endMessage(count, outcome));
+    const { loading: wasLoading, loadId: previousLoadId } = previous.current;
+    previous.current = { loading, loadId };
+    if (loading) {
+      if (!wasLoading) setAnnouncement({ loadId, message: "Loading products" });
+    } else if (wasLoading || loadId !== previousLoadId) {
+      setAnnouncement({ loadId, message: endMessage(count, outcome) });
     }
-    wasLoading.current = loading;
-  }, [loading, count, outcome]);
+  }, [loading, loadId, count, outcome]);
 
   return (
     <p role="status" className="sr-only">
-      {message}
+      <span key={announcement.loadId}>{announcement.message}</span>
     </p>
   );
 }
