@@ -22,8 +22,8 @@ function endMessage(count, outcome) {
 //
 // `loadId` changes each time a load starts. A load served from a cache can end
 // before React renders it as loading, so the change is what shows it happened.
-// The text is keyed by it: a message identical to the previous load's is then a
-// new node, which a live region reads again.
+// The text is keyed by it: a message identical to the previous load's is then
+// still a change to the live region (a new node), so it can be announced again.
 export default function LoadStatus({ loading, loadId = 0, count, outcome = "finished" }) {
   const [announcement, setAnnouncement] = useState({ loadId, message: "" });
   const previous = useRef({ loading: false, loadId });
