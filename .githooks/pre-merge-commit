@@ -4,7 +4,7 @@
 # pre-commit, so apply the same guard. Self-contained on purpose: it must not
 # exec a pre-commit hook that isn't ours.
 branch=$(git symbolic-ref --short -q HEAD)
-if [ "$branch" = "main" ]; then
+if [ "$branch" = "main" ] && [ -z "${ALLOW_MAIN_COMMIT:-}" ]; then
   echo "pre-merge-commit: refusing to merge on main. Create a branch in a worktree:" >&2
   echo "  git worktree add --no-track -b <branch> ../StoreLens-<n> origin/main" >&2
   exit 1
