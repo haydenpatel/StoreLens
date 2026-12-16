@@ -1,10 +1,18 @@
 #!/bin/sh
 # storelens-managed-hook (install-hooks.mjs only replaces or removes hooks carrying this line)
-# Local guard: work happens on issue branches in worktrees and reaches main
+# Local guards: work happens on issue branches in worktrees and reaches main
 # only through a squash-merged PR on GitHub, so never commit on main here.
 branch=$(git symbolic-ref --short -q HEAD)
-if [ "$branch" = "main" ]; then
+# A new repo's first commit goes on main, and ALLOW_MAIN_COMMIT=1 skips the guard once.
+if [ "$branch" = "main" ] && [ -z "${ALLOW_MAIN_COMMIT:-}" ] && git rev-parse -q --verify HEAD >/dev/null 2>&1; then
   echo "pre-commit: refusing to commit on main. Create a branch in a worktree:" >&2
   echo "  git worktree add --no-track -b <branch> ../StoreLens-<n> origin/main" >&2
   exit 1
+fi
+
+# Secret scan of staged changes (https://github.com/betterleaks/betterleaks).
+if command -v betterleaks >/dev/null 2>&1; then
+  betterleaks git --pre-commit --staged --no-banner || exit 1
+else
+  echo "pre-commit: betterleaks not installed, skipping secret scan (brew install betterleaks)." >&2
 fi
