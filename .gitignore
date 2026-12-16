@@ -32,3 +32,9 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Local-only notes and config (private context stays out of the repo)
+handover.md
+design-decisions.md
+*.local.yml
+.claude/settings.local.json
